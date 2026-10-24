@@ -1919,6 +1919,7 @@ struct Prefill::Impl {
     cudaEvent_t hand_ev[2][kHandPiecesMax] = {};
     cudaEvent_t p2p_ev = nullptr;         // layer split: async NVLink P2P hand-off completion event
     std::unique_ptr<HandWorker> hand_worker;   // STRATA_HANDOFF_PIPE: the next stage's chunks' thread (lazily)
+    float* rpc_input = nullptr;
     // C-4: the chunk's token ids on the device, for one batched embedding gather
     int32_t* tok_dev = nullptr;
     std::vector<int32_t> tok_host;
@@ -2127,6 +2128,7 @@ void Prefill::release() {
     for (int b = 0; b < 2; ++b)
         for (cudaEvent_t e : {impl_->lm.ev_in[b], impl_->lm.ev_done[b], impl_->lm.ev_out[b]})
             if (e) cudaEventDestroy(e);
+    if (impl_->rpc_input) { cudaFreeHost(impl_->rpc_input); impl_->rpc_input = nullptr; }
     impl_->steps_up.release();
     impl_->tok_up.release();
     impl_->up_ring.release();
@@ -2826,11 +2828,16 @@ bool Prefill::init(const core::WeightTable& wt, const core::ModelGeometry& g, co
     }
 #endif
     if (stage_le_ < 0) stage_le_ = g.n_layers;
-    if (stage_lb_ < 0 || stage_lb_ >= stage_le_ || stage_le_ > g.n_layers || (stage_le_ < g.n_layers) != (next_ != nullptr)) {
+    if (stage_lb_ < 0 || stage_lb_ >= stage_le_ || stage_le_ > g.n_layers ||
+        (stage_le_ < g.n_layers) != (next_ != nullptr || external_stage_output)) {
         err = "prefill: the stage's layer range is wrong";
         return false;
     }
     // the CPU share's staged-chunk limit, before the ring is sized below (a caller that sizes loans first armed it)
+    if (external_stage_input && !m.rpc_input &&
+        cudaHostAlloc((void**) &m.rpc_input, size_t(chunk * D) * 4, cudaHostAllocPortable) != cudaSuccess) {
+        err = "prefill: pinned RPC input buffer allocation failed"; return false;
+    }
     arm_cpu_share(cpu_pool_ != nullptr);
     if (strata::core::rdna23_active() && m.cpu_layers == 0 && !m.cpu_pend && m.cpu_c_ms == 0 && m.cpu_g_ms == 0) {
         m.cpu_share_now = strata::core::rdna23_rx6700xt() ? 0.55 : 0.45;
@@ -4799,10 +4806,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
     const int64_t planned_C = forced > 0 ? 0 : plan_chunk(n);
     const int64_t C = forced > 0 ? forced : planned_C > 0 ? planned_C : m.T;
     if (planned_C > 0 && C < std::min(n, m.T)) log_plan(n, C, stage_count());
-    const bool single_chunk = hand_in_ == nullptr ? (forced > 0 ? forced_single : n <= C) : single_chunk_;
+    const bool has_input = hand_in_ != nullptr || bool(input_chunk);
+    const bool single_chunk = !has_input ? (forced > 0 ? forced_single : n <= C) : single_chunk_;
     // a read the pipe chunked takes no CPU share: its chunks overlap on the stages by design, and which stage won the
     // pool would decide which experts the CPU computed (other bits) - timing, where the chunks are a function of n
-    const bool pipe_chunked = hand_in_ == nullptr ? (forced > 0 ? forced_planned : planned_C > 0 && C < std::min(n, m.T))
+    const bool pipe_chunked = !has_input ? (forced > 0 ? forced_planned : planned_C > 0 && C < std::min(n, m.T))
                                                   : pipe_chunked_;
 #ifdef STRATA_WITH_LOOP
     const bool helped = single_chunk && cyc_vis_ == nullptr && bind_stage_helper(n);
@@ -5044,6 +5052,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 err = "prefill: the layer split's hand-off upload failed";
                 return false;
             }
+        } else if (input_chunk) {
+            if (!input_chunk(tokens + c0, T, p0, n - c0, input_rows_, err)) return false;
+            if (input_rows_.size() != size_t(T * D)) { err = "prefill: malformed RPC stage hand-off"; return false; }
+            if (m.rpc_input) std::memcpy(m.rpc_input, input_rows_.data(), size_t(T * D) * 4);
+            const float* input = m.rpc_input ? m.rpc_input : input_rows_.data();
+            if (cudaMemcpyAsync(m.R, input, (size_t) T * D * 4, cudaMemcpyHostToDevice, m.cs) !=
+                cudaSuccess) {
+                err = "prefill: RPC stage hand-off upload failed";
+                return false;
+            }
         }
 #ifdef STRATA_WITH_LOOP
         // a cyclic visit on a later pass: the previous pass's core output - the handed-in rows themselves on the wrap
@@ -5058,7 +5076,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
 #endif
         // C-4: the whole chunk's rows in one gather (the same per-element arithmetic as the per-token path, so the
         // same bits); a chunk with picture rows, or a token outside the table, takes the per-token path
-        bool batched = hand_in_ == nullptr && m.tok_dev != nullptr;
+        bool batched = !has_input && m.tok_dev != nullptr;
         const core::NativeEmbed* nemb = core::native_embed();
         const core::WeightRef* wemb = nemb ? nullptr : m.wt->find("token_embd.weight");
         if (batched && nemb == nullptr &&
@@ -5088,7 +5106,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                       (uint64_t) (wemb->ne0 / wemb->group_elems), m.emb, m.cs);
             }
         }
-        for (int64_t t = 0; hand_in_ == nullptr && !batched && t < T;) {
+        for (int64_t t = 0; !has_input && !batched && t < T;) {
             const float* row = embd_rows ? embd_rows[p0 + t] : nullptr;
             if (row) {
                 // #1996: the picture's rows live in the caller's (pageable) memory.  A run of consecutive rows is
@@ -5116,12 +5134,12 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 ++t;
             }
         }
-        const bool use_r16 = (m.Rb16 != nullptr) && !m.f16_io && hand_in_ == nullptr && !gr_unfused()
+        const bool use_r16 = (m.Rb16 != nullptr) && !m.f16_io && !has_input && !gr_unfused()
 #ifdef STRATA_WITH_LOOP
                              && !loop_on
 #endif
                              && (strata::kernels::cvec().n_embd == 0);
-        if (hand_in_ == nullptr) {
+        if (!has_input) {
             if (use_r16) gr_broadcast_r16(m.emb, m.Rb16, T, m.cs);
             else gr_broadcast(m.emb, m.R, T, m.cs);
         }
@@ -12047,6 +12065,7 @@ bool Prefill::run(const int64_t* tokens, int64_t n, int64_t pos0, std::string& e
 
     std::string drain_err;
     const bool drain_ok = drain_pipeline(drain_err);
+    if (drain_input && !drain_input(drain_err)) { err = drain_err; return false; }
 
     if (!body_ok) return false;
     if (!drain_ok) {
