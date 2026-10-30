@@ -668,7 +668,12 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept) {
   speedWin = keepNewest(speedWin, SPEED_KEPT);
   fillSpeedRange();
   // a model split across several cards (issue #112): the cards show their total / mean / hottest, and each card's own
-  const per = (f) => (hw.gpus || []).map((g) => `GPU ${g.index} ${f(g)}`).join(" · ");
+  const gpuLabel = (g) => {
+    if (!g.remote) return `GPU ${g.index}`;
+    const age = g.sample_age_s == null ? "stale" : g.stale ? `stale ${fmt(g.sample_age_s, 0)}s` : "";
+    return `GPU ${g.index} RPC worker${g.name ? ` · ${g.name}` : ""}${age ? ` (${age})` : ""}`;
+  };
+  const per = (f) => (hw.gpus || []).map((g) => `${gpuLabel(g)}: ${f(g)}`).join(" · ");
   const multi = (hw.gpus || []).length > 1;
   setMetric("gpu", hw.gpu_util == null ? null : fmt(hw.gpu_util), "%",
             multi ? per((g) => (g.util == null ? "–" : `${fmt(g.util)}%`)) : st.gpu_name || (st.gpu_note ? "not available" : ""));
