@@ -109,6 +109,9 @@ main { flex: 1; min-height: 0; display: flex; }
 .model-card__facts .mf-v { text-align: right; font-variant-numeric: tabular-nums; }
 .model-card__facts .mf-k--wide { grid-column: 1 / -1; }
 
+.rpc-gpus-card[hidden] { display: none; }
+.rpc-gpu-identities { display: grid; gap: var(--st-s-2); overflow-wrap: anywhere; }
+.metric-card .st-metric__sub { white-space: pre-line; }
 .st-metric__value small { font-size: var(--st-fs-md); font-weight: var(--st-fw-medium); color: var(--st-ink-muted); margin-left: 4px; }
 .st-metric__sub { font-size: var(--st-fs-xs); color: var(--st-ink-muted); font-variant-numeric: tabular-nums; min-height: 1em; }
 .st-metric__spark { display: block; overflow: visible; }
