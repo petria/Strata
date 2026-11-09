@@ -237,7 +237,9 @@ public:
     /// before it drops a window nobody will read.
     bool commit_deferred() const;
 
-    // ================================ SEVERAL SEQUENCES IN ONE WINDOW =========================    // A batch window holds S INDEPENDENT sequences, one token each: row s is slot s, at slot s's own position,
+    // ================================ SEVERAL SEQUENCES IN ONE WINDOW ================================
+    //
+    // A batch window holds S INDEPENDENT sequences, one token each: row s is slot s, at slot s's own position,
     // reading and writing slot s's own state (GDN recurrence and conv history, QSA K/V and indexer, PLE history),
     // which lives in `slots[s]` - a session carved like this verifier's own (same layer range, same max_cells).
     // Everything that is per row already (hyper-connections, dense projections, router, shared expert, the
