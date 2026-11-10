@@ -251,3 +251,12 @@ All supporters and how to support Strata: [SUPPORTERS.md](SUPPORTERS.md)
 
 **Sponsorships, hardware partnerships or collaborations:** [niko.veit@outlook.com](mailto:niko.veit@outlook.com).
 
+## Two-host stage RPC (fork feature)
+
+This fork adds optional layer-split RPC for two Linux NVIDIA hosts. The coordinator runs the HTTP API and output layers; one remote worker runs the prefix layers. Single-host inference remains available, and stage RPC is opt-in. The two processes must use matching source, model, layer split, context, KV-cache, and speculation settings.
+
+TCP RPC uses mutual TLS. Native RDMA is an optional transport for a configured trusted link; it authenticates setup with TLS and carries data without payload encryption. RPC is not compatible with llama.cpp RPC.
+
+Start with the [Linux setup guide](docs/RPC_LINUX_SETUP.md), then read the [environment reference](docs/RPC_ENVIRONMENT.md) and [stage RPC architecture and limits](docs/STAGE_RPC.md). See the [RPC Monitor preview](docs/media/strata-monitor-rpc.png), [transport notes](docs/RPC_RDMA.md), [conversation cache](docs/RPC_CONVERSATION_CACHE.md), and [DFlash2 notes](docs/RPC_DFLASH2.md).
+
+Build both nodes from the same commit. Render machine-specific profiles and service units outside Git from environment settings; do not copy rendered deployment files between hosts. The exact prepare and activation workflow is documented in the Linux setup guide.

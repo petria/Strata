@@ -103,3 +103,12 @@ follow it whether a person or an agent writes the text. The short version:
   [docs/COMMUNITY_BENCHMARKS.md](docs/COMMUNITY_BENCHMARKS.md), compare against a same-day run of the build you are
   testing, and say what you did not test.
 - Open test requests and the hardware that is wanted are listed in [docs/TEST_REQUESTS.md](docs/TEST_REQUESTS.md).
+
+## Fork-specific stage RPC
+
+- This fork's optional stage-RPC implementation supports one Linux CUDA prefix worker and one coordinator. Ordinary single-host inference must keep working. `STRATA_ENABLE_STAGE_RPC=OFF` is the default; native RDMA additionally requires `STRATA_ENABLE_RPC_RDMA=ON`.
+- TCP RPC uses mutual TLS. RDMA authenticates setup with TLS and transfers inference payloads in plaintext over the explicitly configured trusted network. Neither transport is llama.cpp RPC.
+- Before deployment work, inspect both hosts, services, profiles, and live stack state. Keep host-specific values and credentials outside Git; render profile and systemd files to a private state directory. Never assume users, model paths, interfaces, or environment variables match across hosts.
+- Read `docs/RPC_LINUX_SETUP.md` and `docs/RPC_ENVIRONMENT.md` before changing deployment. Prepare the same source revision on both peers, then validate source fingerprints, model, split, context, KV, speculation, and transport settings. Do not start or replace a live stack unless explicitly requested.
+- For RPC changes, run `python3 -m unittest discover -s tools/rpc -p 'test_*.py'`, `bash -n tools/rpc/*.sh`, `python tools/check`, and `git diff --check`. Build the same commit for SM86 and SM120; report source/build checks separately from live hardware validation.
+- Keep `main` on `petria/Strata` as an upstream mirror. Keep custom work on a named `rpc-v*` branch. Do not push or deploy as part of a source rebase; publish or activate only when separately requested.
