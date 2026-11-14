@@ -29,6 +29,7 @@ Follow **[docs/AI_SETUP.md](docs/AI_SETUP.md)**. For a user who wants the deskto
 for their system (above) and [docs/INSTALL.md](docs/INSTALL.md). For an agent that has a shell, use the Terminal; the
 short version is:
 
+<<<<<<< HEAD
 1. Install the Terminal. It needs no administrator rights.
 
    ```sh
@@ -111,4 +112,5 @@ follow it whether a person or an agent writes the text. The short version:
 - Before deployment work, inspect both hosts, services, profiles, and live stack state. Keep host-specific values and credentials outside Git; render profile and systemd files to a private state directory. Never assume users, model paths, interfaces, or environment variables match across hosts.
 - Read `docs/RPC_LINUX_SETUP.md` and `docs/RPC_ENVIRONMENT.md` before changing deployment. Prepare the same source revision on both peers, then validate source fingerprints, model, split, context, KV, speculation, and transport settings. Do not start or replace a live stack unless explicitly requested.
 - For RPC changes, run `python3 -m unittest discover -s tools/rpc -p 'test_*.py'`, `bash -n tools/rpc/*.sh`, `python tools/check`, and `git diff --check`. Build the same commit for SM86 and SM120; report source/build checks separately from live hardware validation.
-- Keep `main` on `petria/Strata` as an upstream mirror. Keep custom work on a named `rpc-v*` branch. Do not push or deploy as part of a source rebase; publish or activate only when separately requested.
+- Follow [docs/UPSTREAM_REBASE.md](docs/UPSTREAM_REBASE.md) to rebase on a verified upstream release. Keep recovery bundles outside Git and keep the rebase on a named `rpc-v*` branch.
+- Keep `main` on `petria/Strata` as an upstream mirror. Do not push or deploy as part of a source rebase; publish or activate only when separately requested.
