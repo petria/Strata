@@ -21,7 +21,8 @@ nodes from the same committed fork revision.
 - TCP RPC with mutual TLS, plus an optional native RDMA transport on a configured RoCE link.
 - RPC conversation-cache parking and reuse, MTP on the coordinator, and remote hardware telemetry.
 - A Monitor page that shows both nodes' GPUs, CPUs, memory, expert caches and history graphs.
-- An optional Codex Responses compatibility proxy, with request statistics and tool-call recovery.
+- An optional Codex Responses proxy, with request statistics, native Responses pass-through,
+  and filtering for model-emitted pseudo-tool markup before it reaches assistant text.
 - Environment-configured deployment, profile activation and telemetry services for Linux user accounts.
 
 Decode stages execute in sequence. This is a layer split, not tensor parallelism
