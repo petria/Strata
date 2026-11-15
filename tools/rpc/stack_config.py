@@ -196,7 +196,7 @@ def render_unit(config, kind, source=ROOT):
         args = [python, script+'strata_stage_rpc.py', 'coordinator', '--config', state+'/coordinator-profile.json', '--state-dir', state, '--host', addr.hostname, '--port', str(addr.port)]
         env['STRATA_API_KEY'] = 'none'
     elif kind == 'proxy':
-        args = [python, script+'codex_llama_proxy.py', '--listen', config['proxy_bind'], '--upstream', config['api_url'], '--stats-file', config['proxy_stats'], '--debug']
+        args = [python, script+'codex_llama_proxy.py', '--listen', config['proxy_bind'], '--upstream', config['api_url'], '--stats-file', config['proxy_stats'], '--debug', '--passthrough-responses']
     elif kind == 'worker-monitor':
         args = [python, script+'live_monitor.py', 'worker', '--listen', config['worker_monitor']]
     else:
