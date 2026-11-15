@@ -15,6 +15,10 @@ same transport. Use plain RDMA only where the operator has approved plaintext
 payloads on the private link. This integration test was explicitly approved for
 that link; it does not change any live inference service.
 
+Per-window decode overhead measurements are documented in
+[RPC_WINDOW_TIMING.md](RPC_WINDOW_TIMING.md). They work with either transport
+and do not change its wire format.
+
 ## Build and runtime settings
 
 ### Custom 3090 + 5090 stack

@@ -1,0 +1,27 @@
+.rpc-timings {max-width:1600px;margin:auto;padding:var(--st-s-6);display:grid;gap:var(--st-s-4)}
+.rpc-timings h1 {margin:0 0 10px;font-size:var(--st-fs-xl)}
+.rpc-timings p {line-height:1.55;margin:8px 0}
+.rt-controls {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+.rt-controls select {font:inherit;color:inherit;background:var(--st-surface);border:1px solid var(--st-line);border-radius:8px;padding:8px 12px}
+.rt-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--st-s-4)}
+.rt-value {font-size:var(--st-fs-stat);font-weight:600;font-variant-numeric:tabular-nums;margin:10px 0}
+.rt-hint {font-size:var(--st-fs-sm);opacity:.8}
+.rt-breakdown {display:flex;height:24px;overflow:hidden;border-radius:8px;margin:18px 0 10px}
+.rt-worker-fill {background:#087f83}.rt-residual-fill {background:#c66a15}
+.rt-legend {display:flex;gap:22px;flex-wrap:wrap;font-size:var(--st-fs-sm);margin:10px 0}
+.rt-key::before {content:"";display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:3px;background:var(--rt-color)}
+.rt-chart svg {display:block;width:100%;height:auto;max-height:320px;font:12px var(--st-font);overflow:visible}
+.rt-chart text {fill:currentColor}.rt-grid {stroke:var(--st-line);stroke-width:1}
+.rt-chart polyline {fill:none;stroke-width:2.5;stroke-linejoin:round}
+.rt-total {stroke:#427bc4}.rt-worker {stroke:#087f83}.rt-residual {stroke:#c66a15}
+.rt-chart circle.rt-total{fill:#427bc4}.rt-chart circle.rt-worker{fill:#087f83}.rt-chart circle.rt-residual{fill:#c66a15}
+.rt-table-wrap {overflow:auto}.rt-table {border-collapse:collapse;width:100%;font-size:var(--st-fs-sm)}
+.rt-table th,.rt-table td {text-align:right;white-space:nowrap;padding:10px;border-bottom:1px solid var(--st-line);font-variant-numeric:tabular-nums}
+.rt-table th:first-child,.rt-table td:first-child{text-align:left}
+@media(max-width:900px){.rt-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.rpc-timings{padding:12px}.rt-cards{grid-template-columns:1fr}.rt-value{font-size:27px}}
+#view-timings {overflow-y:auto;overflow-x:hidden}
+.rpc-timings {width:100%;min-width:0;box-sizing:border-box}
+.rpc-timings > .st-card {min-width:0}
+.rt-chart {overflow-x:auto}
+.rt-chart svg {min-width:560px}

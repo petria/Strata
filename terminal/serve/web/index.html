@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="web/tokens.css">
 <link rel="stylesheet" href="web/components.css">
 <link rel="stylesheet" href="web/app.css">
+<link rel="stylesheet" href="web/rpc-timings.css">
 <script>
   // the theme before the first paint: the saved choice, else the system's
   try {
@@ -29,6 +30,8 @@
       <svg class="st-icon st-icon--sm"><use href="web/sprite.svg#i-activity"/></svg><span data-i18n="tab.monitor">Monitor</span></button>
     <button class="st-tab" role="tab" id="tab-btn-experts" aria-controls="view-experts" aria-selected="false" data-tab="experts" hidden>
       <svg class="st-icon st-icon--sm"><use href="web/sprite.svg#i-experts"/></svg><span>Experts</span></button>
+    <button class="st-tab" role="tab" id="tab-btn-timings" aria-controls="view-timings" aria-selected="false" data-tab="timings" hidden>
+      <svg class="st-icon st-icon--sm"><use href="web/sprite.svg#i-activity"/></svg><span>Timings</span></button>
     <button class="st-tab" role="tab" id="tab-btn-about" aria-controls="view-about" aria-selected="false" data-tab="about">
       <svg class="st-icon st-icon--sm"><use href="web/sprite.svg#i-info"/></svg><span data-i18n="tab.about">About</span></button>
   </nav>
@@ -254,6 +257,38 @@
     </div>
   </section>
 
+  <section class="view" id="view-timings" role="tabpanel" aria-labelledby="tab-btn-timings" hidden>
+    <div class="rpc-timings">
+      <div class="st-card">
+        <h1>RPC timings</h1>
+        <p>Coordinator round trip minus worker execution estimates the time spent on transport and surrounding overhead. It includes TLS, copies, serialization and scheduling; it is not pure network latency.</p>
+        <p class="rt-hint">Latest 64 RPC records per peer. Snapshots refresh at request boundaries, not per token. Opening this page does not issue RPCs to the worker.</p>
+        <div class="rt-controls"><label for="rt-operation">Operation</label><select id="rt-operation"><option value="verify">VERIFY · prefix layers</option><option value="commit">COMMIT · accepted state</option></select><span id="rt-snapshot" class="rt-hint"></span></div>
+      </div>
+      <div class="rt-cards">
+        <div class="st-card"><span class="card-title">RPC round trip</span><div class="rt-value" id="rt-rtt">—</div><div class="rt-hint">Mean per matched call</div></div>
+        <div class="st-card"><span class="card-title">Worker execution</span><div class="rt-value" id="rt-worker">—</div><div class="rt-hint">Completed CPU / GPU execution</div></div>
+        <div class="st-card"><span class="card-title">Residual overhead</span><div class="rt-value" id="rt-residual">—</div><div class="rt-hint" id="rt-percent">No matched measurements yet</div></div>
+        <div class="st-card"><span class="card-title">Matched calls</span><div class="rt-value" id="rt-count">0</div><div class="rt-hint">In this rolling snapshot</div></div>
+      </div>
+      <div class="st-card">
+        <span class="card-title">RPC time breakdown</span>
+        <div class="rt-breakdown" id="rt-breakdown" role="img" hidden><span class="rt-worker-fill" id="rt-worker-bar"></span><span class="rt-residual-fill" id="rt-residual-bar"></span></div>
+        <div class="rt-legend"><span class="rt-key" style="--rt-color:#087f83">Worker execution</span><span class="rt-key" style="--rt-color:#c66a15">Residual overhead</span></div>
+        <p id="rt-quantiles" class="rt-hint"></p>
+        <p class="rt-hint">Percentages use summed RPC duration, not total decode time. MTP drafting and coordinator tail execution are outside this denominator. Internal worker copies are already included in worker execution.</p>
+      </div>
+      <div class="st-card">
+        <span class="card-title">Recent calls · milliseconds</span>
+        <div class="rt-legend"><span class="rt-key" style="--rt-color:#427bc4">Round trip</span><span class="rt-key" style="--rt-color:#087f83">Worker execution</span><span class="rt-key" style="--rt-color:#c66a15">Residual</span></div>
+        <div id="rt-chart" class="rt-chart"></div>
+        <p class="rt-hint" id="rt-diagnostics"></p>
+        <div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>Window / sequence</th><th>Input rows</th><th>Round trip</th><th>Worker execution</th><th>Residual</th><th>After handler</th></tr></thead><tbody id="rt-rows"></tbody></table></div>
+        <p class="rt-hint">The table shows the latest 12 calls. Negative residuals remain visible and need investigation; they are not silently clamped.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================ About ============================ -->
   <section class="view view--about" id="view-about" role="tabpanel" aria-labelledby="tab-btn-about" hidden>
     <div class="about">
@@ -382,6 +417,7 @@
 <script src="web/ime.js"></script>
 <script src="web/experts.js"></script>
 <script src="web/chats-ui.js"></script>
+<script src="web/rpc-timings.js"></script>
 <script src="web/app.js"></script>
 </body>
 </html>
