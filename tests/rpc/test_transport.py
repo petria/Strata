@@ -1,4 +1,6 @@
 """Real TLS loopback protocol tests. No model/GPU, and no plaintext listener."""
+import json
+import os
 import pathlib
 import socket
 import ssl
@@ -7,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -61,6 +64,22 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(client.returncode, 0, client.stderr)
         self.assertEqual(code, 0, error)
         self.assertIn(b'"calls":3', client.stdout)
+
+    def test_opt_in_timing_on_real_tls_client(self):
+        for enabled in ('0', '1'):
+            with self.subTest(enabled=enabled), patch.dict(os.environ, {'STRATA_RPC_WINDOW_TIMING': enabled}):
+                client, code, error = self.run_pair("strata-stage-coordinator")
+                self.assertEqual(client.returncode, 0, client.stderr)
+                self.assertEqual(code, 0, error)
+                lines = [line for line in client.stderr.decode().splitlines()
+                         if line.startswith('STRATA_RPC_TIMING ')]
+                self.assertEqual(len(lines), int(enabled))
+                if lines:
+                    r = json.loads(lines[0].split('STRATA_RPC_TIMING ', 1)[1])
+                    self.assertEqual(r['op'], 'commit')
+                    self.assertTrue(r['ok'])
+                    self.assertGreater(r['end_ns'], r['start_ns'])
+                    self.assertGreater(r['sequence'], 0)
 
     def test_wrong_client_role_rejected(self):
         client, code, error = self.run_pair("wrong-role")

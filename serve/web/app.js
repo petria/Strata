@@ -73,10 +73,13 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
 });
 
 let tab = "chat";
+let timingsHashPending = location.hash === "#timings";
 function showTab(name) {
-  tab = ["chat", "images", "monitor", "about"].includes(name) ? name : "chat";
+  if (name === "timings" && !lastMetrics?.rpc_timings?.enabled) name = "chat";
+  tab = ["chat", "images", "monitor", "timings", "about"].includes(name) ? name : "chat";
   for (const b of document.querySelectorAll(".st-tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
-  for (const v of ["chat", "images", "monitor", "about"]) $(`view-${v}`).hidden = v !== tab;
+  for (const v of ["chat", "images", "monitor", "timings", "about"]) $(`view-${v}`).hidden = v !== tab;
+  if (tab === "timings") requestAnimationFrame(() => $("tab-btn-timings").scrollIntoView({block: "nearest", inline: "nearest"}));
   if (tab === "images") $("img-prompt").focus();
   if (location.hash.slice(1) !== tab) history.replaceState(null, "", tab === "chat" ? location.pathname : `#${tab}`);
   if (tab === "chat") $("input").focus();
@@ -86,6 +89,9 @@ function showTab(name) {
 }
 for (const b of document.querySelectorAll(".st-tab")) b.onclick = () => showTab(b.dataset.tab);
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+window.addEventListener("resize", () => {
+  if (tab === "timings") requestAnimationFrame(() => $("tab-btn-timings").scrollIntoView({block: "nearest", inline: "nearest"}));
+});
 
 // ------------------------------------------------------------------ server access
 let apiKey = store.get("apikey", "");
@@ -272,6 +278,11 @@ async function poll() {
       if (metricsHold && (metricsAgree(m.live, metricsHold.state) || epoch > metricsHold.after)) metricsHold = null;
       updateLiveWorker(m);
       lastMetrics = m;
+      $("tab-btn-timings").hidden = !m.rpc_timings?.enabled;
+      if (timingsHashPending && m.rpc_timings?.enabled) showTab("timings");
+      timingsHashPending = false;
+      if (tab === "timings" && !m.rpc_timings?.enabled) showTab("chat");
+      window.StrataTimings.update(m.rpc_timings);
       metricsFailures = 0;
       render(lastMetrics);
     } else {

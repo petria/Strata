@@ -1,5 +1,6 @@
 #pragma once
 #include "strata/rpc/transport.hpp"
+#include "strata/rpc/window_timing.hpp"
 #include <chrono>
 #include <map>
 #include <mutex>
@@ -27,6 +28,7 @@ private:
     std::map<uint64_t, uint64_t> prefetched_checkpoints_;
     Connection wire_;
     Message received_;
+    WindowTimingHistory window_timings_;
     Profile profile_{speed_options().profile};
     uint64_t epoch_ = 0, sequence_ = 0, window_ = 0, calls_ = 0;
     double elapsed_ms_ = 0;

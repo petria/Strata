@@ -1,5 +1,6 @@
 #include "strata/rpc/client.hpp"
 #include <sstream>
+#include "strata/rpc/window_timing.hpp"
 
 namespace strata::rpc {
 bool Client::open(const std::string& endpoint, const Security& s, const std::string& identity, std::string& err) {
@@ -17,12 +18,14 @@ bool Client::call(Op op, std::vector<uint8_t> body, std::vector<uint8_t>& reply,
     Message req{op, epoch_, ++sequence_, window, std::move(body)}, temporary;
     auto& res = speed_options().has(SpeedOptions::buffer_reuse) ? received_ : temporary;
     const auto start = std::chrono::steady_clock::now();
+    ClientWindowTiming window_timing(req, &window_timings_);
     if (!wire_.send(req, err) || !wire_.receive(res, err) || res.op != op || res.epoch != epoch_ ||
         res.sequence != sequence_ || res.window != window) {
         if (err.empty()) err = "stage RPC: response epoch/sequence/window mismatch";
         err += "; restart both stages with the managed stack controller";
         alive_ = false; wire_.close(); return false;
     }
+    window_timing.received();
     elapsed_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     ++calls_;
     Reader r(res.body); const auto status = r.u64(); const auto why = r.string();
@@ -36,7 +39,7 @@ bool Client::call(Op op, std::vector<uint8_t> body, std::vector<uint8_t>& reply,
     const auto payload = r.bytes(res.body.size() - 16 - why.size());
     if (!r.done()) { err = "stage RPC: response length mismatch"; alive_ = false; wire_.close(); return false; }
     CostScope deserialize(profile_, Cost::deserialize, payload.size());
-    reply.assign(payload.begin(), payload.end()); return true;
+    reply.assign(payload.begin(), payload.end()); window_timing.success(); return true;
 }
 bool Client::empty(Op op, std::string& err) {
     std::vector<uint8_t> b;
@@ -82,6 +85,7 @@ std::string Client::metrics() const {
     const auto& c = wire_.counters(); std::ostringstream o;
     o << "{\"calls\":" << calls_ << ",\"sent_bytes\":" << c.sent << ",\"received_bytes\":" << c.received
       << ",\"roundtrip_ms\":" << elapsed_ms_ << ",\"alive\":" << (alive_ ? "true" : "false")
+      << ",\"window_timing\":" << window_timings_.json()
       << ",\"transport\":" << wire_.transport_json() << ",\"profile\":" << wire_.profile_json() << ",\"client_profile\":" << profile_.json() << "}";
     return o.str();
 }

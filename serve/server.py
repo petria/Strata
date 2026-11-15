@@ -63,6 +63,7 @@ from serve.frontend import (THINK_END, ChatTemplate, Event, OutputParser, parser
                             forced_call, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
                             tool_choice_of, unmark_think_literals)
 from serve.mcp import McpCancelled, hub_from_config  # noqa: E402
+from serve.rpc_window_timing import timing_view
 from serve import runconfig  # noqa: E402
 from serve.webfiles import subtree_file as web_subtree_file  # noqa: E402
 from strata_control import engine_component  # noqa: E402
@@ -5680,7 +5681,7 @@ class Service:
             from serve.rpc_monitor import add_remote_gpu
             hardware = add_remote_gpu(hardware, engine, True, now, tel["static"])
         parked = self.conv_log.poll(getattr(self.engine, "log_path", None), getattr(self.engine, "log_start", None))
-        return {"engine": engine, "live": live, "requests": hist[::-1][:None if all_requests else 12],
+        return {"engine": engine, "live": live, "rpc_timings": timing_view(engine), "requests": hist[::-1][:None if all_requests else 12],
                 "conversation_cache": conversation_cache_view(engine, hist, totals, parked),
                 "requests_kept": len(hist), "totals": totals, "hardware": hardware,
                 "hardware_static":
