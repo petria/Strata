@@ -17,7 +17,10 @@ import logging
 import math
 import os
 from pathlib import Path
+import re
+import select
 import signal
+import socket
 import sys
 import threading
 import time
@@ -84,6 +87,300 @@ class ProxyConfig:
     read_timeout: float
     max_body_bytes: int
     context_limit: int | None = None
+    responses_passthrough: bool = False
+
+
+TOOL_MARKUP_SUPPRESSED = "[Unsupported model tool-call markup suppressed by proxy.]"
+TOOL_MARKUP_OPENERS = (
+    (re.compile(r"<tool_call\b[^>]*>", re.IGNORECASE), re.compile(r"</tool_call\s*>", re.IGNORECASE)),
+    (re.compile(r"<tool_use\b[^>]*>", re.IGNORECASE), re.compile(r"</tool_use\s*>", re.IGNORECASE)),
+    (re.compile(r"<tool_calls\b[^>]*>", re.IGNORECASE), re.compile(r"</tool_calls\s*>", re.IGNORECASE)),
+    (re.compile(r"<function\s*=\s*[^>]*>", re.IGNORECASE), re.compile(r"</function\s*>", re.IGNORECASE)),
+    (re.compile(r"<\|tool_call\|>", re.IGNORECASE), re.compile(r"<\|/tool_call\|>", re.IGNORECASE)),
+    (re.compile(r"<\|assistant\s+to=[^|]+\|>", re.IGNORECASE), re.compile(r"<\|(?:ghissue|im_end)\|>", re.IGNORECASE)),
+    (re.compile(r"\[TOOL_CALLS\]", re.IGNORECASE), re.compile(r"\[/TOOL_CALLS\]", re.IGNORECASE)),
+)
+TOOL_MARKUP_PREFIXES = (
+    "<tool_call", "<tool_use", "<tool_calls", "<function=",
+    "<|tool_call|>", "<|assistant to=", "[TOOL_CALLS]",
+)
+STANDALONE_TOOL_MARKUP = re.compile(
+    r"</?(?:parameter|arg_key|arg_value|tool_response|tool_result|tool_output)\b[^>]*>"
+    r"|</?(?:tool_call|tool_use|tool_calls|function)\b[^>]*>"
+    r"|<\|(?:tool_call|tool_response|im_start|im_sep|im_end|meta_sep|meta_start|ghissue|fim_prefix|fim_middle|fim_suffix|assistant|user|system|python|browser|shell)\|>"
+    r"|\[/?TOOL_CALLS\]",
+    re.IGNORECASE,
+)
+
+
+class ToolMarkupFilter:
+    """Suppress textual pseudo-tool protocols while preserving HTML/SVG output."""
+
+    def __init__(self) -> None:
+        self.pending = ""
+        self.closing: re.Pattern[str] | None = None
+        self.suppressed_blocks = 0
+
+    def feed(self, text: str) -> str:
+        self.pending += text
+        output: list[str] = []
+        while self.pending:
+            if self.closing is not None:
+                close = self.closing.search(self.pending)
+                if close is None:
+                    # Keep only enough suffix to recognize a close token split
+                    # across adjacent Responses API deltas.
+                    if len(self.pending) > 64:
+                        self.pending = self.pending[-64:]
+                    return "".join(output)
+                self.pending = self.pending[close.end():]
+                self.closing = None
+                continue
+
+            candidates = []
+            for opener, closer in TOOL_MARKUP_OPENERS:
+                match = opener.search(self.pending)
+                if match is not None:
+                    candidates.append((match.start(), match.end(), closer))
+            if candidates:
+                start, end, closer = min(candidates, key=lambda item: item[0])
+                output.append(STANDALONE_TOOL_MARKUP.sub("", self.pending[:start]))
+                output.append(TOOL_MARKUP_SUPPRESSED)
+                self.pending = self.pending[end:]
+                self.closing = closer
+                self.suppressed_blocks += 1
+                continue
+
+            keep = 0
+            max_prefix = min(len(self.pending), max(map(len, TOOL_MARKUP_PREFIXES)))
+            for size in range(max_prefix, 0, -1):
+                suffix = self.pending[-size:]
+                if any(prefix.lower().startswith(suffix.lower()) for prefix in TOOL_MARKUP_PREFIXES):
+                    keep = size
+                    break
+            if keep:
+                output.append(STANDALONE_TOOL_MARKUP.sub("", self.pending[:-keep]))
+                self.pending = self.pending[-keep:]
+                # The retained suffix is a prefix of a tool marker. It cannot
+                # be consumed until another SSE delta arrives; looping here
+                # repeats forever when the whole pending buffer is that prefix.
+                return "".join(output)
+            else:
+                output.append(STANDALONE_TOOL_MARKUP.sub("", self.pending))
+                self.pending = ""
+        return "".join(output)
+
+    def finish(self) -> str:
+        # An unterminated pseudo-call is discarded; a partial opener at EOF
+        # must not leak as a fragment either.
+        if self.closing is not None:
+            self.pending = ""
+            return ""
+        pending = self.pending
+        self.pending = ""
+        if any(prefix.lower().startswith(pending.lower()) for prefix in TOOL_MARKUP_PREFIXES):
+            return ""
+        return STANDALONE_TOOL_MARKUP.sub("", pending)
+
+
+def sanitize_tool_markup(text: str) -> tuple[str, int]:
+    scrubber = ToolMarkupFilter()
+    cleaned = scrubber.feed(text) + scrubber.finish()
+    return cleaned, scrubber.suppressed_blocks
+
+
+def _sanitize_assistant_output(value: Any) -> tuple[Any, bool, int]:
+    """Sanitize assistant text fields without rewriting user or tool content."""
+    changed = False
+    suppressed = 0
+
+    def clean_text(text: str) -> str:
+        nonlocal changed, suppressed
+        cleaned, count = sanitize_tool_markup(text)
+        changed |= cleaned != text
+        suppressed += count
+        return cleaned
+
+    def visit(item: Any, assistant_context: bool = False) -> Any:
+        if isinstance(item, list):
+            return [visit(child, assistant_context) for child in item]
+        if not isinstance(item, dict):
+            return item
+
+        result = dict(item)
+        role = result.get("role")
+        item_type = result.get("type")
+        is_assistant = assistant_context or role == "assistant"
+        # Some Responses payloads use structured objects in `type` fields.
+        # Guard set membership so an unexpected dict/list cannot abort an SSE
+        # stream before the terminal response.completed event is forwarded.
+        if isinstance(item_type, str) and item_type in {"output_text", "refusal"} and isinstance(result.get("text"), str):
+            result["text"] = clean_text(result["text"])
+        if is_assistant:
+            for key in ("content", "text", "output_text", "refusal"):
+                field = result.get(key)
+                if isinstance(field, str):
+                    result[key] = clean_text(field)
+                elif isinstance(field, (list, dict)):
+                    result[key] = visit(field, True)
+        elif isinstance(result.get("output_text"), str):
+            result["output_text"] = clean_text(result["output_text"])
+        for key, child in tuple(result.items()):
+            if is_assistant and key in {"content", "text", "output_text", "refusal"}:
+                continue
+            if isinstance(child, (dict, list)):
+                result[key] = visit(child, is_assistant)
+        error = result.get("error")
+        if isinstance(error, dict) and isinstance(error.get("message"), str):
+            error = dict(error)
+            error["message"] = clean_text(error["message"])
+            result["error"] = error
+        choices = result.get("choices")
+        if isinstance(choices, list):
+            for choice in choices:
+                if not isinstance(choice, dict):
+                    continue
+                if isinstance(choice.get("text"), str):
+                    choice["text"] = clean_text(choice["text"])
+        return result
+
+    return visit(value), changed, suppressed
+
+
+def _socket_peer_closed(sock: socket.socket) -> bool:
+    """Return whether a readable client socket has reached EOF."""
+    try:
+        flags = socket.MSG_PEEK | getattr(socket, "MSG_DONTWAIT", 0)
+        return sock.recv(1, flags) == b""
+    except BlockingIOError:
+        return False
+    except OSError:
+        return True
+
+
+def _watch_stream_client(
+    client_sock: socket.socket,
+    upstream_sock: socket.socket,
+    stop: threading.Event,
+    disconnected: threading.Event,
+    state: dict[str, Any],
+    state_lock: threading.Lock,
+    request_id: str,
+) -> None:
+    """Notice an abandoned downstream while upstream read is blocking."""
+    last_idle_log = 0.0
+    while not stop.wait(0.25):
+        try:
+            readable, _, _ = select.select([client_sock], [], [], 0)
+        except (OSError, ValueError):
+            readable = [client_sock]
+        if readable and _socket_peer_closed(client_sock):
+            disconnected.set()
+            with state_lock:
+                last_event = state.get("last_event_type") or "none"
+                idle_ms = (time.monotonic() - state["last_byte_at"]) * 1000
+            LOG.info(
+                "Responses SSE client disconnected request_id=%s idle_ms=%.0f last_event=%s",
+                request_id, idle_ms, last_event,
+            )
+            try:
+                upstream_sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            return
+
+        now = time.monotonic()
+        with state_lock:
+            idle_ms = (now - state["last_byte_at"]) * 1000
+            last_event = state.get("last_event_type") or "none"
+        if idle_ms >= 15_000 and now - last_idle_log >= 30:
+            LOG.warning(
+                "Responses SSE upstream silent request_id=%s idle_ms=%.0f last_event=%s",
+                request_id, idle_ms, last_event,
+            )
+            last_idle_log = now
+
+
+def _sanitize_stream_event(event: dict[str, Any], filters: dict[str, ToolMarkupFilter]) -> tuple[bool, int]:
+    changed = False
+    suppressed = 0
+    event_type = event.get("type")
+    if not isinstance(event_type, str):
+        event_type = ""
+    if event_type in {
+        "response.output_text.delta", "response.refusal.delta",
+        "response.reasoning_summary_text.delta", "response.reasoning.delta",
+    } and isinstance(event.get("delta"), str):
+        key = str(event.get("item_id") or event.get("output_index") or "responses")
+        scrubber = filters.setdefault(key, ToolMarkupFilter())
+        original = event["delta"]
+        event["delta"] = scrubber.feed(original)
+        changed = event["delta"] != original
+        suppressed += scrubber.suppressed_blocks
+
+    if event_type in {"response.output_item.added", "response.output_item.done"}:
+        item = event.get("item")
+        sanitized, item_changed, item_suppressed = _sanitize_assistant_output(item)
+        if item_changed:
+            event["item"] = sanitized
+            changed = True
+        suppressed += item_suppressed
+        item_id = item.get("id") if isinstance(item, dict) else None
+        if isinstance(item_id, str):
+            filters.pop(item_id, None)
+    elif event_type in {"response.output_text.done", "response.refusal.done"}:
+        for key in ("text", "refusal"):
+            value = event.get(key)
+            if isinstance(value, str):
+                cleaned, count = sanitize_tool_markup(value)
+                changed |= cleaned != value
+                event[key] = cleaned
+                suppressed += count
+        item_id = event.get("item_id")
+        if isinstance(item_id, str):
+            filters.pop(item_id, None)
+    elif event_type == "response.content_part.done":
+        sanitized, item_changed, item_suppressed = _sanitize_assistant_output(event.get("part"))
+        if item_changed:
+            event["part"] = sanitized
+            changed = True
+        suppressed += item_suppressed
+    elif event_type in {"response.completed", "response.failed", "response.incomplete"}:
+        sanitized, item_changed, item_suppressed = _sanitize_assistant_output(event.get("response"))
+        if item_changed:
+            event["response"] = sanitized
+            changed = True
+        suppressed += item_suppressed
+        filters.clear()
+
+    choices = event.get("choices")
+    if isinstance(choices, list):
+        for index, choice in enumerate(choices):
+            if not isinstance(choice, dict):
+                continue
+            delta = choice.get("delta")
+            if isinstance(delta, dict) and isinstance(delta.get("content"), str):
+                key = f"choice:{choice.get('index', index)}"
+                scrubber = filters.setdefault(key, ToolMarkupFilter())
+                original = delta["content"]
+                delta["content"] = scrubber.feed(original)
+                changed |= delta["content"] != original
+                suppressed += scrubber.suppressed_blocks
+            message = choice.get("message")
+            if isinstance(message, dict) and message.get("role") == "assistant":
+                sanitized, item_changed, item_suppressed = _sanitize_assistant_output(message)
+                if item_changed:
+                    choice["message"] = sanitized
+                    changed = True
+                suppressed += item_suppressed
+            if isinstance(choice.get("text"), str):
+                key = f"completion:{choice.get('index', index)}"
+                scrubber = filters.setdefault(key, ToolMarkupFilter())
+                original = choice["text"]
+                choice["text"] = scrubber.feed(original)
+                changed |= choice["text"] != original
+                suppressed += scrubber.suppressed_blocks
+    return changed, suppressed
 
 
 def _find_timings(value: Any) -> dict[str, Any] | None:
@@ -498,6 +795,7 @@ class StatsStore:
         tool_call_counts: dict[str, int] | None = None,
         context_limit: int | None = None,
         error_category: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         input_tokens = _numeric_usage(usage, "input_tokens")
         output_tokens = _numeric_usage(usage, "output_tokens")
@@ -535,7 +833,7 @@ class StatsStore:
         tool_round_trips = 0
         event = {
             "timestamp": time.time(),
-            "request_id": uuid.uuid4().hex,
+            "request_id": request_id or uuid.uuid4().hex,
             "proxy_session_id": self._session_id,
             "method": method.upper(),
             "path": path,
@@ -544,7 +842,7 @@ class StatsStore:
             "status": status,
             "request_type": request_type,
             "is_inference": is_inference,
-            "success": status < 400 and not cancelled,
+            "success": status < 400 and not cancelled and error_type is None,
             "cancelled": cancelled,
             "retry_count": max(retry_count, 0),
             "stream": stream,
@@ -1537,6 +1835,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
         started = time.monotonic()
+        request_id = uuid.uuid4().hex[:16]
         client_ip = self.client_ip
         model = "<unknown>"
         try:
@@ -1549,7 +1848,10 @@ class ProxyHandler(BaseHTTPRequestHandler):
             if path in ("/v1/responses", "/responses"):
                 if payload is None:
                     raise ValueError("Responses request body must be valid JSON")
-                transformed, mappings, dropped, history_diagnostics = transform_request(payload)
+                if self.proxy_config.responses_passthrough:
+                    transformed, mappings, dropped, history_diagnostics = payload, {}, [], {}
+                else:
+                    transformed, mappings, dropped, history_diagnostics = transform_request(payload)
             else:
                 transformed, mappings, dropped, history_diagnostics = payload, {}, [], {}
         except CompactionError as exc:
@@ -1561,6 +1863,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 tool_info=None, tool_call_ids=[], error_type=error_type,
                 model=model, client_ip=client_ip,
                 method="POST", request_bytes=0,
+                request_id=request_id,
             )
             self._json_error(400, exc.code, str(exc))
             return
@@ -1572,6 +1875,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 tool_info=None, tool_call_ids=[], error_type="local:400:invalid_request",
                 model=model, client_ip=client_ip,
                 method="POST", request_bytes=0,
+                request_id=request_id,
             )
             self._json_error(400, "invalid_request", str(exc))
             return
@@ -1594,6 +1898,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             model=model,
             client_ip=client_ip,
             received_at=started,
+            request_id=request_id,
         )
 
     def do_DELETE(self) -> None:
@@ -1687,11 +1992,17 @@ class ProxyHandler(BaseHTTPRequestHandler):
         model: str | None = None,
         client_ip: str | None = None,
         received_at: float | None = None,
+        request_id: str | None = None,
     ) -> None:
         started = received_at if received_at is not None else time.monotonic()
         route = urlsplit(path).path
         upstream_path = f"{self.proxy_config.upstream_prefix}{path}"
         request_bytes = len(body or b"")
+        if request_id and _request_type(method, route).endswith("_inference"):
+            LOG.info(
+                "inference request start request_id=%s client=%s route=%s request_bytes=%d model=%s",
+                request_id, client_ip or self.client_ip, route, request_bytes, model or "<unknown>",
+            )
         try:
             response, connection = self._upstream(method, upstream_path, body)
         except OSError as exc:
@@ -1722,6 +2033,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 request_bytes=request_bytes,
                 request_type=_request_type(method, route),
                 error_category="backend_timeout" if isinstance(exc, TimeoutError) else "backend_connection_error",
+                request_id=request_id,
             )
             self._json_error(502, "upstream_unavailable", str(exc))
             return
@@ -1732,7 +2044,9 @@ class ProxyHandler(BaseHTTPRequestHandler):
         if is_stream:
             self._send_headers(response.status, content_type, response)
             usage, timings, response_bytes, tool_call_ids, tool_call_counts, ttft_ms, cancelled, interrupted = self._stream_sse(
-                response, connection, mappings or {}, started
+                response, connection, mappings or {}, started,
+                request_id=request_id, client_ip=client_ip or self.client_ip,
+                read_timeout=self.proxy_config.read_timeout,
             )
             error_type = None
             if response.status >= 400:
@@ -1763,6 +2077,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 method=method,
                 request_bytes=request_bytes,
                 request_type=_request_type(method, route),
+                request_id=request_id,
             )
             return
 
@@ -1780,6 +2095,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 detail,
             )
         decoded: Any = None
+        response_sanitized = False
         usage: dict[str, Any] | None = None
         timings: dict[str, Any] | None = None
         tool_call_ids: list[str] = []
@@ -1792,7 +2108,26 @@ class ProxyHandler(BaseHTTPRequestHandler):
             tool_call_counts = _collect_tool_call_counts(decoded)
         except (UnicodeDecodeError, json.JSONDecodeError):
             pass
-        if mappings:
+        if _request_type(method, route) in {
+            "responses_inference", "chat_completions_inference",
+            "completions_inference", "embeddings_inference",
+        }:
+            if decoded is not None:
+                decoded, response_sanitized, suppressed = _sanitize_assistant_output(decoded)
+                if suppressed:
+                    LOG.warning("suppressed %d pseudo-tool markup block(s) in non-streaming response", suppressed)
+            elif raw:
+                try:
+                    original_text = raw.decode("utf-8")
+                    cleaned_text, suppressed = sanitize_tool_markup(original_text)
+                    response_sanitized = cleaned_text != original_text
+                    if suppressed:
+                        LOG.warning("suppressed %d pseudo-tool markup block(s) in non-JSON response", suppressed)
+                    if response_sanitized:
+                        raw = cleaned_text.encode("utf-8")
+                except UnicodeDecodeError:
+                    pass
+        if mappings or (response_sanitized and decoded is not None):
             try:
                 if decoded is None:
                     decoded = json.loads(raw)
@@ -1826,6 +2161,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             method=method,
             request_bytes=request_bytes,
             request_type=_request_type(method, route),
+            request_id=request_id,
         )
 
     def _upstream(
@@ -1875,7 +2211,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
         connection: http.client.HTTPConnection,
         mappings: dict[str, ToolMapping],
         started: float,
+        request_id: str | None = None,
+        client_ip: str | None = None,
+        read_timeout: float | None = None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, int, list[str], dict[str, int], float | None, bool, bool]:
+        request_id = request_id or uuid.uuid4().hex[:16]
         usage: dict[str, Any] | None = None
         timings: dict[str, Any] | None = None
         response_bytes = 0
@@ -1886,12 +2226,67 @@ class ProxyHandler(BaseHTTPRequestHandler):
         cancelled = False
         interrupted = False
         completed = False
+        terminal_event: str | None = None
+        text_filters: dict[str, ToolMarkupFilter] = {}
+        raw_text_filter = ToolMarkupFilter()
+        reported_suppressed = 0
+        event_counts: dict[str, int] = {}
+        event_timeline: list[str] = []
+        state_lock = threading.Lock()
+        stream_state: dict[str, Any] = {"last_byte_at": time.monotonic(), "last_event_type": None}
+        client_disconnected = threading.Event()
+        monitor_stop = threading.Event()
+        monitor: threading.Thread | None = None
+        client_sock = getattr(self, "connection", None)
+        upstream_sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
+        if (
+            callable(getattr(client_sock, "fileno", None))
+            and callable(getattr(upstream_sock, "fileno", None))
+        ):
+            monitor = threading.Thread(
+                target=_watch_stream_client,
+                args=(
+                    client_sock, upstream_sock, monitor_stop, client_disconnected,
+                    stream_state, state_lock, request_id,
+                ),
+                name=f"sse-watch-{request_id}",
+                daemon=True,
+            )
+            monitor.start()
+
+        def note_event(event_type: str) -> None:
+            now = time.monotonic()
+            with state_lock:
+                previous_at = stream_state.get("last_event_at")
+                previous_type = stream_state.get("last_event_type")
+                stream_state["last_event_at"] = now
+                stream_state["last_event_type"] = event_type
+            event_counts[event_type] = event_counts.get(event_type, 0) + 1
+            if event_type != previous_type and len(event_timeline) < 48:
+                event_timeline.append(f"{(now - started) * 1000:.0f}ms:{event_type}")
+            if previous_at is not None:
+                gap_ms = (now - previous_at) * 1000
+                if gap_ms >= 10_000:
+                    LOG.warning(
+                        "Responses SSE event gap request_id=%s gap_ms=%.0f from=%s to=%s",
+                        request_id, gap_ms, previous_type or "start", event_type,
+                    )
+
+        LOG.info(
+            "Responses SSE start request_id=%s client=%s upstream_read_timeout_s=%.1f",
+            request_id, client_ip or getattr(self, "client_address", ("<unknown>",))[0], read_timeout or 0.0,
+        )
         try:
             pending = b""
             while True:
                 chunk = response.read1(65536)
                 if not chunk:
+                    if client_disconnected.is_set():
+                        cancelled = True
+                        terminal_event = "client_disconnect"
                     break
+                with state_lock:
+                    stream_state["last_byte_at"] = time.monotonic()
                 pending += chunk
                 while b"\n" in pending:
                     line, pending = pending.split(b"\n", 1)
@@ -1902,6 +2297,8 @@ class ProxyHandler(BaseHTTPRequestHandler):
                     if line.startswith(b"data:"):
                         prefix, data = line[:5], line[5:].lstrip()
                         if data == b"[DONE]":
+                            note_event("[DONE]")
+                            terminal_event = "[DONE]"
                             completed = True
                         elif data:
                             try:
@@ -1914,39 +2311,128 @@ class ProxyHandler(BaseHTTPRequestHandler):
                                         tool_call_ids.append(call_id)
                                 if ttft_ms is None and _has_generated_output(parsed):
                                     ttft_ms = max(time.monotonic() - started, 0.0) * 1000
-                                event_type = parsed.get("type") if isinstance(parsed, dict) else None
-                                if event_type == "response.output_item.added" or event_type is None:
+                                raw_event_type = parsed.get("type") if isinstance(parsed, dict) else None
+                                event_type = raw_event_type
+                                if not isinstance(event_type, str):
+                                    event_type = "non_string_event_type" if event_type is not None else "json_event"
+                                note_event(event_type)
+                                if event_type == "response.output_item.added" or raw_event_type is None:
                                     _merge_counts(tool_call_counts, _collect_tool_call_counts(parsed))
                                 elif event_type == "response.completed" and not tool_call_counts:
                                     _merge_counts(tool_call_counts, _collect_tool_call_counts(parsed))
+                                if event_type in {"response.completed", "response.failed", "response.incomplete", "message_stop"}:
+                                    terminal_event = event_type
                                 if event_type in {"response.completed", "message_stop"}:
                                     completed = True
-                                if mappings:
+                                sanitized = False
+                                if isinstance(parsed, dict):
+                                    sanitized, suppressed = _sanitize_stream_event(parsed, text_filters)
+                                    if suppressed > reported_suppressed:
+                                        LOG.warning("suppressed pseudo-tool markup block(s) in streamed response")
+                                        reported_suppressed = suppressed
+                                if mappings or sanitized:
                                     data = json.dumps(
-                                        rewrite_function_calls(parsed, mappings),
+                                        rewrite_function_calls(parsed, mappings) if mappings else parsed,
                                         separators=(",", ":"),
                                     ).encode("utf-8")
                                     line = prefix + b" " + data
                             except (UnicodeDecodeError, json.JSONDecodeError):
-                                pass
+                                note_event("non_json_data")
+                                try:
+                                    plain_text = data.decode("utf-8")
+                                    cleaned = raw_text_filter.feed(plain_text)
+                                    if cleaned != plain_text:
+                                        data = cleaned.encode("utf-8")
+                                        line = prefix + b" " + data
+                                    if raw_text_filter.suppressed_blocks > reported_suppressed:
+                                        LOG.warning("suppressed pseudo-tool markup block(s) in streamed text response")
+                                        reported_suppressed = raw_text_filter.suppressed_blocks
+                                except UnicodeDecodeError:
+                                    pass
+                    elif line.startswith(b":"):
+                        note_event("sse_comment")
                     output = line + ending
                     response_bytes += len(output)
                     self.wfile.write(output)
                     self.wfile.flush()
             if pending:
-                response_bytes += len(pending)
-                self.wfile.write(pending)
+                final_line = pending
+                if pending.startswith(b"data:"):
+                    prefix, data = pending[:5], pending[5:].lstrip()
+                    if data and data != b"[DONE]":
+                        try:
+                            parsed = json.loads(data)
+                            if isinstance(parsed, dict):
+                                event_type = parsed.get("type")
+                                if not isinstance(event_type, str):
+                                    event_type = "non_string_event_type" if event_type is not None else "json_event"
+                                note_event(event_type)
+                                if event_type in {"response.completed", "response.failed", "response.incomplete", "message_stop"}:
+                                    terminal_event = event_type
+                                if event_type in {"response.completed", "message_stop"}:
+                                    completed = True
+                                sanitized, suppressed = _sanitize_stream_event(parsed, text_filters)
+                                if suppressed > reported_suppressed:
+                                    LOG.warning("suppressed pseudo-tool markup block(s) in streamed response")
+                                    reported_suppressed = suppressed
+                                if mappings or sanitized:
+                                    parsed = rewrite_function_calls(parsed, mappings) if mappings else parsed
+                                    data = json.dumps(parsed, separators=(",", ":")).encode("utf-8")
+                                    final_line = prefix + b" " + data
+                        except (UnicodeDecodeError, json.JSONDecodeError):
+                            note_event("non_json_data")
+                            try:
+                                plain_text = data.decode("utf-8")
+                                cleaned = raw_text_filter.feed(plain_text)
+                                if cleaned != plain_text:
+                                    final_line = prefix + b" " + cleaned.encode("utf-8")
+                            except UnicodeDecodeError:
+                                pass
+                    elif data == b"[DONE]":
+                        note_event("[DONE]")
+                        terminal_event = "[DONE]"
+                        completed = True
+                response_bytes += len(final_line)
+                self.wfile.write(final_line)
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             cancelled = True
+            terminal_event = "client_disconnect"
             LOG.info("client disconnected during streaming response")
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
+            if client_disconnected.is_set():
+                cancelled = True
+                terminal_event = "client_disconnect"
+                LOG.info("Responses SSE upstream read stopped after client disconnect request_id=%s", request_id)
+            else:
+                interrupted = True
+                terminal_event = terminal_event or "upstream_read_error"
+                LOG.warning("Responses SSE backend stream interrupted request_id=%s: %s", request_id, exc)
+        except Exception:
             interrupted = True
-            LOG.warning("backend stream interrupted: %s", exc)
+            terminal_event = terminal_event or "proxy_stream_error"
+            LOG.exception("Responses SSE proxy handler failed request_id=%s", request_id)
         finally:
+            monitor_stop.set()
+            if monitor is not None:
+                monitor.join(timeout=0.5)
             connection.close()
+        duration_ms = (time.monotonic() - started) * 1000
+        with state_lock:
+            last_byte_idle_ms = (time.monotonic() - stream_state["last_byte_at"]) * 1000
+            last_event_type = stream_state.get("last_event_type")
         if not completed and not cancelled and not interrupted:
             interrupted = True
+            terminal_event = terminal_event or "upstream_eof_without_terminal"
+        outcome = "completed" if completed else "client_cancelled" if cancelled else "interrupted"
+        LOG.info(
+            "Responses SSE end request_id=%s outcome=%s terminal_event=%s duration_ms=%.0f first_output_ms=%s last_event=%s last_byte_idle_ms=%.0f bytes=%d event_counts=%s event_timeline=%s",
+            request_id, outcome, terminal_event or "none", duration_ms,
+            f"{ttft_ms:.0f}" if ttft_ms is not None else "none",
+            last_event_type or "none", last_byte_idle_ms, response_bytes,
+            json.dumps(event_counts, separators=(",", ":")),
+            json.dumps(event_timeline, separators=(",", ":")),
+        )
         return usage, timings, response_bytes, tool_call_ids, tool_call_counts, ttft_ms, cancelled, interrupted
 
     def _patch_models(self, raw: bytes) -> bytes:
@@ -2021,6 +2507,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Codex-Proxy-Features", "assistant-tool-markup-filter-v1")
         if response is not None:
             for key in FORWARDED_RESPONSE_HEADERS:
                 value = response.getheader(key)
@@ -2098,6 +2585,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=int(os.environ["CODEX_PROXY_CONTEXT_LIMIT"]) if os.environ.get("CODEX_PROXY_CONTEXT_LIMIT") else None,
         help="known llama.cpp context limit; /stats/runtime also learns it from /props",
     )
+    parser.add_argument(
+        "--passthrough-responses", action="store_true",
+        help="forward Responses API requests unchanged to a native Responses backend",
+    )
     parser.add_argument("--stats-file", default=default_stats_file(), help="JSONL request statistics file")
     parser.add_argument("--reset-stats", action="store_true", help="clear persistent totals and exit")
     parser.add_argument("--debug", action="store_true")
@@ -2126,6 +2617,7 @@ def main(argv: list[str] | None = None) -> int:
         read_timeout=args.read_timeout,
         max_body_bytes=args.max_body_mib * 1024 * 1024,
         context_limit=args.context_limit,
+        responses_passthrough=args.passthrough_responses,
     )
     server = build_server(listen_host, int(listen_port_text), config, args.stats_file, args.stats_history_max)
 

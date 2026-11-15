@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import io
+import socket
 import tempfile
 import threading
 import time
@@ -12,6 +13,7 @@ from codex_llama_proxy import (
     ProxyHandler,
     STATS_UI_HTML,
     StatsStore,
+    ToolMarkupFilter,
     ToolMapping,
     flatten_tools,
     rewrite_function_calls,
@@ -21,12 +23,29 @@ from codex_llama_proxy import (
     normalize_backend_metrics,
     _aggregate_metrics,
     _percentile,
+    _sanitize_assistant_output,
     ProxyConfig,
     build_server,
 )
 
 
 class ProxyTransformTests(unittest.TestCase):
+    def test_markup_filter_holds_partial_prefix_without_spinning(self):
+        markup_filter = ToolMarkupFilter()
+        self.assertEqual(markup_filter.feed("Answer starts here <tool_call"), "Answer starts here ")
+        self.assertEqual(markup_filter.pending, "<tool_call")
+        self.assertEqual(
+            markup_filter.feed(">shell</tool_call> answer continues"),
+            "[Unsupported model tool-call markup suppressed by proxy.] answer continues",
+        )
+
+    def test_sanitizer_ignores_unhashable_structured_type(self):
+        value = {"type": {"structured": "value"}, "content": [{"text": "ordinary text"}]}
+        sanitized, changed, suppressed = _sanitize_assistant_output(value)
+        self.assertEqual(sanitized, value)
+        self.assertFalse(changed)
+        self.assertEqual(suppressed, 0)
+
     def test_model_catalog_preserves_backend_vision_capability(self):
         raw = json.dumps({
             "data": [{"id": "vision-model", "architecture": {"input_modalities": ["text", "image", "video"]}}],
@@ -568,6 +587,60 @@ class ProxyTransformTests(unittest.TestCase):
         self.assertFalse(interrupted)
         self.assertEqual(tools, {"shell": 1})
         self.assertEqual(handler.wfile.getvalue(), b"".join(chunks))
+
+    def test_stream_parser_cancels_upstream_when_client_disconnects_while_idle(self):
+        class FakeResponse:
+            def __init__(self, sock):
+                self.fp = type("FP", (), {"raw": type("Raw", (), {"_sock": sock})()})()
+
+            def read1(self, size):
+                return self.fp.raw._sock.recv(size)
+
+        class FakeConnection:
+            def __init__(self, sock):
+                self.sock = sock
+
+            def close(self):
+                self.sock.close()
+
+        client, client_peer = socket.socketpair()
+        upstream, upstream_peer = socket.socketpair()
+        handler = ProxyHandler.__new__(ProxyHandler)
+        handler.connection = client
+        handler.client_address = ("127.0.0.1", 12345)
+        handler.wfile = io.BytesIO()
+        timer = threading.Timer(0.05, client_peer.close)
+        timer.start()
+        started = time.monotonic()
+        try:
+            result = handler._stream_sse(
+                FakeResponse(upstream), FakeConnection(upstream), {}, started,
+                request_id="idle-cancel-test", client_ip="127.0.0.1",
+            )
+            _usage, _timings, _size, _ids, _tools, _ttft, cancelled, interrupted = result
+            self.assertTrue(cancelled)
+            self.assertFalse(interrupted)
+            self.assertLess(time.monotonic() - started, 1.0)
+        finally:
+            timer.cancel()
+            client.close()
+            client_peer.close()
+            upstream.close()
+            upstream_peer.close()
+
+    def test_stream_interruption_is_counted_as_failed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = StatsStore(f"{directory}/stats.jsonl")
+            now = time.monotonic()
+            store.record(
+                path="/v1/responses", status=200, started=now - 1,
+                headers_at=now - 0.9, finished=now, stream=True,
+                response_bytes=10, usage=None, tool_info={}, tool_call_ids=[],
+                error_type="stream:502:stream_interrupted", request_id="trace-123",
+            )
+            metrics = store.snapshot("session")["metrics"]
+            self.assertEqual(metrics["failed"], 1)
+            self.assertEqual(metrics["successful"], 0)
 
     def test_stats_endpoint_windows_json_text_and_validation(self):
         with tempfile.TemporaryDirectory() as directory:

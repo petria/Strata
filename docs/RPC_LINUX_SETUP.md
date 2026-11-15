@@ -220,10 +220,12 @@ loading, not answer quality; send a small explicit chat/tool request when you ar
 ready to validate inference.
 
 Open `$STRATA_RPC_COORDINATOR_URL/` for the chat and Monitor UI. Point Codex or
-another OpenAI-compatible agent to `$STRATA_RPC_PROXY_URL/v1`; direct Strata
-clients can use `$STRATA_RPC_COORDINATOR_URL/v1`. This repository includes the
-proxy, not the separate `dual_codex_wsl.sh` client launcher. Configure any existing
-launcher with the selected proxy URL/model/context according to its own docs.
+another OpenAI-compatible agent to `$STRATA_RPC_PROXY_URL/v1`; the proxy forwards
+native Responses requests unchanged and removes recognized pseudo-tool control
+blocks from assistant text in both streamed and non-streamed responses. Direct
+Strata API clients can use `$STRATA_RPC_COORDINATOR_URL/v1`, but bypass this text
+filter. This repository includes the proxy, not the separate `dual_codex_wsl.sh`
+client launcher. Configure that launcher to use the proxy URL/model/context.
 
 The shipped reference profile has `api_key: none`. Use LAN access deliberately:
 private-link TLS protects node-to-node RPC, not the separate public-facing HTTP
