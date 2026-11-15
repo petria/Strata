@@ -1,4 +1,5 @@
 #include "strata/rpc/stage_worker.hpp"
+#include "strata/rpc/window_timing.hpp"
 #include "strata/rpc/checkpoint_policy.hpp"
 #include "strata/rpc/response_buffer.hpp"
 #include "strata/rpc/dflash2_taps.hpp"
@@ -40,6 +41,7 @@ int serve_worker(const WorkerConfig& cfg, core::Verifier& ver, prefill::Prefill&
     uint64_t windows = 0, prefill_rows = 0, accepted_rows = 0;
     double compute_ms = 0;
     Profile profile(speed_options().profile);
+    WindowTimingHistory window_timings;
     CheckpointPolicy checkpoint_policy;
     auto gpu = [&](cudaError_t e) { if (e == cudaSuccess) return true; error = cudaGetErrorString(e); return false; };
     auto prune = [&] {
@@ -52,6 +54,9 @@ int serve_worker(const WorkerConfig& cfg, core::Verifier& ver, prefill::Prefill&
     const bool draft_taps = !cfg.draft_tap_layers.empty();
     const auto tap_layers = stage_taps(cfg.draft_tap_layers, 0, int(ss.layer_hi));
     while (wire.receive(req, error)) {
+        const bool timed = window_timing_enabled() && timed_window_op(req.op);
+        const uint64_t handler_start = timed ? window_clock_ns() : 0;
+        uint64_t execution_start = 0, execution_end = 0, timing_rows = 0;
         response_buffer.begin(speed_options().has(SpeedOptions::buffer_reuse));
         auto& result = response_buffer.result;
         uint64_t status = 0; error.clear(); bool new_commit = false;
@@ -106,7 +111,15 @@ int serve_worker(const WorkerConfig& cfg, core::Verifier& ver, prefill::Prefill&
                     pending.resize(size_t(count)); std::memcpy(pending.data(), data.data(), data.size());
                     if (std::any_of(pending.begin(), pending.end(), [](int32_t t) { return t < 0 || t >= 248320; })) error = "invalid token";
                     std::array<int32_t, kernels::kVerifyMaxT> unused{};
-                    if (error.empty() && ver.run(int(count), pending.data(), int64_t(pos), pool, user, unused.data(), error)) {
+                    bool ran = false;
+                    if (error.empty()) {
+                        timing_rows = count;
+                        if (timed) execution_start = window_clock_ns();
+                        // Prefix run synchronizes its CUDA streams before returning the handoff.
+                        ran = ver.run(int(count), pending.data(), int64_t(pos), pool, user, unused.data(), error);
+                        if (timed) execution_end = window_clock_ns();
+                    }
+                    if (ran) {
                         last_window = prepared = req.window; pending_pos = position; ++windows;
                         result.bytes(hand, size_t(count) * size_t(core::Verifier::handoff_floats(g)) * sizeof(float));
                         if (draft_taps) {
@@ -131,11 +144,17 @@ int serve_worker(const WorkerConfig& cfg, core::Verifier& ver, prefill::Prefill&
             if (!r.done() || !req.window || (req.window != prepared && (req.window != committed || keep != committed_keep))) error = "invalid commit window";
             else if (req.window == prepared) {
                 if (keep < 1 || keep > pending.size()) error = "invalid accepted prefix";
-                else if (ver.commit(int(keep), error) && ver.wait_commit(error)) {
-                    position = pending_pos + int64_t(keep); live.resize(size_t(pending_pos));
-                    live.insert(live.end(), pending.begin(), pending.begin() + long(keep));
-                    accepted_rows += keep; committed = prepared; committed_keep = keep; prepared = 0; pending.clear(); prune();
-                    new_commit = true;
+                else {
+                    timing_rows = keep;
+                    if (timed) execution_start = window_clock_ns();
+                    const bool committed_ok = ver.commit(int(keep), error) && ver.wait_commit(error);
+                    if (timed) execution_end = window_clock_ns();
+                    if (committed_ok) {
+                        position = pending_pos + int64_t(keep); live.resize(size_t(pending_pos));
+                        live.insert(live.end(), pending.begin(), pending.begin() + long(keep));
+                        accepted_rows += keep; committed = prepared; committed_keep = keep; prepared = 0; pending.clear(); prune();
+                        new_commit = true;
+                    }
                 }
             }
         } else if (req.op == Op::prefill) {
@@ -317,7 +336,7 @@ int serve_worker(const WorkerConfig& cfg, core::Verifier& ver, prefill::Prefill&
                 if (!telemetry.empty() && telemetry.back() == '}') {
                     telemetry.pop_back();
                     if (telemetry.size()>1) telemetry += ',';
-                    telemetry += "\"profile\":" + profile.json() + ",\"transport_profile\":" + wire.profile_json() +
+                    telemetry += "\"window_timing\":" + window_timings.json() + ",\"profile\":" + profile.json() + ",\"transport_profile\":" + wire.profile_json() +
                         ",\"transport\":" + wire.transport_json() +
                         ",\"parked_conversations\":" + std::to_string(parked.size()) +
                         ",\"parked_bytes\":" + std::to_string(parked_bytes) +
@@ -344,7 +363,12 @@ int serve_worker(const WorkerConfig& cfg, core::Verifier& ver, prefill::Prefill&
         Message res{req.op, req.epoch, req.sequence, req.window, std::move(response)};
         sequence = req.sequence;
         std::string send_error;
-        if (!wire.send(res, send_error)) { error = send_error; break; }
+        const uint64_t handler_end = timed ? window_clock_ns() : 0;
+        const bool sent_ok = wire.send(res, send_error);
+        // Log after send: formatting/output are not inside this request's measured spans.
+        if (timed) window_timings.record("worker", req, status == 0 && sent_ok,
+            handler_start, handler_end, timing_rows, execution_start, execution_end);
+        if (!sent_ok) { error = send_error; break; }
         response_buffer.reclaim(res.body);
         if (req.op == Op::commit || req.op == Op::prefill || req.op == Op::stats)
             std::fprintf(stderr, "RPC_STAGE position=%lld windows=%llu prefill_rows=%llu accepted_rows=%llu checkpoint_bytes=%llu "
