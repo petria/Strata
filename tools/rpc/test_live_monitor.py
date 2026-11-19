@@ -10,6 +10,30 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 class LiveMonitorTest(unittest.TestCase):
+    def test_worker_sampler_resolves_terminal_package_without_pythonpath(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        script = str(Path(m.__file__).resolve())
+        code = """import json,runpy,sys
+module = runpy.run_path(sys.argv[1])
+worker = module['Worker']()
+try:
+    print(json.dumps(worker.snapshot()))
+finally:
+    worker.close()
+"""
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        with tempfile.TemporaryDirectory() as cwd:
+            result = subprocess.run([sys.executable, "-c", code, script], env=env,
+                                    cwd=cwd, capture_output=True, text=True,
+                                    timeout=30, check=True)
+        gpu = json.loads(result.stdout)["gpu_monitor"]
+        self.assertIn("sampled_at", gpu)
+        self.assertIn("cpu_name", gpu)
+
     def test_history_ticks_without_inference_and_records_outage_gaps(self):
         class Source:
             healthy = True

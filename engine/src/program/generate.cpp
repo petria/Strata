@@ -15949,7 +15949,10 @@ int main(int argc, char** argv) {
         // calls live in the decode loop); the expert cache may page in what the dummy token routes to (speed only).  STRATA_WINDOW_WARM=0: off (research switch).
         {
             static const bool warm_off = [] { const char* v = std::getenv("STRATA_WINDOW_WARM"); return v != nullptr && v[0] == '0'; }();
-            if (!warm_off && o.spec >= 2 && n_stages == 1 && o.batch <= 0) {
+            // These dummy windows reset only the local session. Stage RPC verifies
+            // and commits worker state too; warming it here would leave an open
+            // transaction and invalidate the next window. Use lazy warm-up there.
+            if (!warm_off && !rpc_enabled && o.spec >= 2 && n_stages == 1 && o.batch <= 0) {
                 const Clock::time_point w0 = Clock::now();
                 std::vector<int32_t> wtok((size_t) o.spec, 1), wout((size_t) o.spec + 1, 0);
                 std::string werr, wlist;
