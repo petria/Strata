@@ -11,6 +11,7 @@ coordinator is reached through the explicit SSH alias. The profile names select
 model settings, not machine paths. When building a matched pair, `WORKER_ROOT`
 must name the checkout running the helper so the archive and worker sources match. `STRATA_RPC_PROFILE_NAME` defaults to
 `swift-iq3s-v0212`; `unsloth-q8-v0212` selects the Q8 profile.
+`unsloth-ud-q3xl-v0216` selects the v0.2.16 Unsloth UD-Q3_K_XL profile.
 
 ## Required settings
 
@@ -68,8 +69,8 @@ export STRATA_RPC_INTERFACE=eth1
 | `PROXY_STATS` | Coordinator home + `.local/state/codex-llama-proxy/stats.jsonl`; preserves proxy counter history across profile changes |
 | `MONITOR_ORIGINS` | JSON array of browser origins; defaults to coordinator and proxy URLs. Each becomes a separate `--origin` argument |
 | `BUILD_JOBS` | `6` |
-| `VISION_EXE` | Existing compatible vision-reader executable on the coordinator, copied into the new release before switching it |
-| `VISION_LLAMA_DIR` | Alternative to `VISION_EXE`: explicit llama.cpp source directory for building the CPU vision reader |
+| `VISION_EXE` | Legacy setting; ignored by the v0.2.16 deployment |
+| `VISION_LLAMA_DIR` | Legacy setting; ignored by the v0.2.16 deployment |
 
 Version 0.2.16 builds its own CPU vision reader from `terminal/tools/vision`.
 `VISION_EXE` and `VISION_LLAMA_DIR` are legacy settings and are not used by this deployment. TLS private keys stay

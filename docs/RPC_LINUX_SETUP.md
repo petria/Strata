@@ -32,9 +32,9 @@ elsewhere. The helper builds with RDMA support even when using TCP, so the RDMA
 development packages are required. Native RDMA additionally needs configured
 hardware, interfaces and routes; it is not necessary for the initial TCP setup.
 
-The source requires Python 3.10 or newer; `requirements.txt` selects compatible
+The source requires Python 3.10 or newer; `terminal/requirements.txt` selects compatible
 package pins by Python version. CMake must satisfy this checkout's minimum version.
-If your distribution's build tools are too old, use `requirements-build.txt` in
+If your distribution's build tools are too old, use `terminal/requirements-build.txt` in
 an activated build environment and make those tools available to the coordinator's
 noninteractive SSH session too. Source setup can also select a suitable Python
 runtime; inspect its output before choosing `*_PYTHON` overrides.
@@ -58,7 +58,7 @@ lingering on each host: `sudo loginctl enable-linger "$USER"`.
 On the worker, clone the RPC branch into a location you own:
 
 ```sh
-git clone --branch rpc-v0.2.13 http://github.com/petria/Strata.git
+git clone --branch rpc-v0.2.16 http://github.com/petria/Strata.git
 cd Strata
 ```
 
@@ -89,12 +89,12 @@ mtp/rt/                          # coordinator MTP runtime files
 models/mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf  # coordinator CPU vision
 ```
 
-The coordinator needs a compatible `strata-vision` executable: set
-`STRATA_RPC_VISION_EXE` to its existing absolute path on that host, or set
-`STRATA_RPC_VISION_LLAMA_DIR` to the llama.cpp source directory used by the source
-setup so deployment builds the CPU reader. Setup prints where its components and
-model files were installed. Do not assume the RPC engine build fetched a vision
-dependency into its CMake build directory.
+Deployment builds Strata's own CPU vision reader from `terminal/tools/vision`
+and installs it at `engine/strata-vision` in the coordinator release. No
+llama.cpp source checkout or preinstalled reader is needed. The legacy
+`STRATA_RPC_VISION_EXE` and `STRATA_RPC_VISION_LLAMA_DIR` settings are ignored.
+The selected profile still needs compatible model and mmproj files at its
+configured model-data paths; the build does not download those weights.
 
 Use identical model revisions and compatible packs on both nodes. Copy prepared
 assets with your usual file-transfer tools or provision a suitable mount on each
@@ -159,8 +159,8 @@ of shell `export` statements can be sourced explicitly; no helper loads a `.env`
 file. The renderer will place each host's required environment in its generated
 systemd unit, so SSH does not need to forward the caller's environment.
 
-In addition to the required endpoints and data roots, set a vision source and
-verify the CUDA/build settings. The defaults compile SM86 for the worker and
+In addition to the required endpoints and data roots, verify the vision model
+files and CUDA/build settings. The defaults compile SM86 for the worker and
 SM120 for the coordinator. For the reference profile, keep the supplied model,
 context, KV, split and speculation settings aligned between roles. Do not
 increase one peer's context or split independently.
