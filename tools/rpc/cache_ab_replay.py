@@ -14,7 +14,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "terminal/tools"))
 from agent_turns_bench import TOOLS, turns  # noqa: E402
 
 

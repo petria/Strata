@@ -8,7 +8,7 @@
     "--ple-gguf",
     "$MODEL_DATA_ROOT/models/gyro-l/Qwen3.8-Flash-Next-Gyro-L-TQ3_0.gguf",
     "--expert-profile",
-    "$STRATA_ROOT/data/expert-profile.bin",
+    "$STRATA_ROOT/terminal/data/expert-profile.bin",
     "--expert-cache",
     "auto",
     "--prefill",

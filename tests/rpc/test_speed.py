@@ -15,8 +15,8 @@ class SpeedTests(unittest.TestCase):
             flags = ["-std=c++20", "-Wall", "-Wextra", "-Werror", "-pthread", "-g", "-O1"]
             if os.environ.get("STRATA_SPEED_SANITIZE") == "1":
                 flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-            subprocess.run(["g++", *flags, "-I" + str(ROOT / "include"),
-                            str(ROOT / "tests/rpc/speed_fixture.cpp"), str(ROOT / "src/rpc/transport.cpp"),
+            subprocess.run(["g++", *flags, "-I" + str(ROOT / "engine/include"),
+                            str(ROOT / "tests/rpc/speed_fixture.cpp"), str(ROOT / "engine/src/rpc/transport.cpp"),
                             "-lssl", "-lcrypto", "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=60)
 

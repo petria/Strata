@@ -20,9 +20,9 @@ class TransportTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(prefix="strata-stage-rpc-test-")
         cls.path = pathlib.Path(cls.tmp.name)
         cls.exe = cls.path / "fixture"
-        subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "include"),
-                        str(ROOT / "tests/rpc/transport_fixture.cpp"), str(ROOT / "src/rpc/transport.cpp"),
-                        str(ROOT / "src/rpc/client.cpp"), "-lssl", "-lcrypto", "-o", str(cls.exe)], check=True)
+        subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "engine/include"),
+                        str(ROOT / "tests/rpc/transport_fixture.cpp"), str(ROOT / "engine/src/rpc/transport.cpp"),
+                        str(ROOT / "engine/src/rpc/client.cpp"), "-lssl", "-lcrypto", "-o", str(cls.exe)], check=True)
         cls.openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                     "-keyout", "ca.key", "-out", "ca.crt", "-subj", "/CN=stage-test-ca",
                     "-addext", "basicConstraints=critical,CA:TRUE",

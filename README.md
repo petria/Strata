@@ -4,13 +4,13 @@ This fork adds an optional network layer split to [Niko1221/Strata](http://githu
 It lets a Linux **RTX 5090 coordinator** run inference together with a Linux
 **RTX 3090 worker** on a second machine. The coordinator exposes the chat web UI
 and API; the worker runs the model's prefix layers. This is an experimental fork,
-based on **Strata v0.2.13 / engine 0.1.59**.
+based on **Strata v0.2.16 / engine 0.1.62**.
 
 **Start with the [Linux setup guide](docs/RPC_LINUX_SETUP.md).**
 Agents should read [AGENTS.md](AGENTS.md) before changing or deploying the stack.
 This fork's deployment instructions cover Linux CUDA hosts only.
 
-The fork's default branch is `rpc-v0.2.13`, which contains the RPC implementation
+The fork's default branch is `rpc-v0.2.16`, which contains the RPC implementation
 and these instructions. `main` is kept as a clean mirror of upstream. Upstream
 release installers do not contain this fork's network RPC additions; build both
 nodes from the same committed fork revision.
@@ -41,7 +41,7 @@ of performance on another installation.
 ## Reference profile
 
 The default `swift-iq3s-v0212` profile keeps its historical name. It can be used
-with the v0.2.13-based engine; the suffix is not the running release number.
+with the v0.2.16-based engine; the suffix is not the running release number.
 
 | Setting | Reference configuration |
 | --- | --- |
@@ -107,3 +107,7 @@ preflight. Do not run activation against an in-use stack without authorization.
 Strata's engine, server and original UI are the work of the upstream project and
 its contributors. For the original project's installation routes, model catalogue
 and releases, see the [upstream README](http://github.com/Niko1221/Strata#readme).
+
+## v0.2.16 layout
+
+This branch targets upstream v0.2.16 (engine 0.1.62). Build native code with `cmake -S engine`; the Python server, web UI and upstream Python tools live under `terminal/`. Custom deployment helpers remain in `tools/rpc`. The matched deployment builds Strata's own vision reader. The Q3 profile is `unsloth-ud-q3xl-v0216`. Upstream documentation is preserved in [README.upstream.md](README.upstream.md).

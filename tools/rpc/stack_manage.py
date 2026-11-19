@@ -86,19 +86,11 @@ def host_action(request):
         return {}
     if action == 'build':
         release = Path(request['release'])
-        vision = host.get('vision_source')
-        llama = host.get('vision_llama_dir')
-        if request['role'] == 'coordinator':
-            if vision:
-                if not Path(vision).is_file() or not os.access(vision, os.X_OK):
-                    raise ValueError('STRATA_RPC_VISION_EXE is not executable')
-            elif not llama or not (Path(llama)/'CMakeLists.txt').is_file():
-                raise ValueError('Set STRATA_RPC_VISION_EXE or STRATA_RPC_VISION_LLAMA_DIR before building')
         build = release/host['build_dir']
-        args = ['cmake', '-S', str(release), '-B', str(build), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+        args = ['cmake', '-S', str(release/'engine'), '-B', str(build), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
                 '-DCMAKE_CUDA_COMPILER='+host['cuda_compiler'], '-DCMAKE_CUDA_ARCHITECTURES='+host['arch'],
                 '-DSTRATA_ENABLE_CUDA=ON', '-DSTRATA_ENABLE_STAGE_RPC=ON', '-DSTRATA_ENABLE_RPC_RDMA=ON',
-                '-DSTRATA_MMQ_KQUANTS=ON', '-DSTRATA_MMQ_TQ_OVERLAY=ON', '-DSTRATA_NATIVE_EXPERTS=ON',
+                '-DSTRATA_NATIVE_EXPERTS=ON', '-DSTRATA_OWN_CPU_QUANT=ON',
                 '-DSTRATA_Q6K_EXPERTS=ON', '-DSTRATA_PORTABLE=OFF', '-DSTRATA_BUILD_TESTS=OFF',
                 '-DSTRATA_PLE_FIXTURE_DIR='+str(release/'bench/micro')]
         run(args, stdout=sys.stderr)
@@ -106,16 +98,15 @@ def host_action(request):
         if request['role'] == 'coordinator':
             import shutil
             target = release/'engine/strata-vision'; target.parent.mkdir(parents=True, exist_ok=True)
-            if not vision:
-                vb = release/'build-vision'
-                run(['cmake', '-S', str(release/'tools/vision'), '-B', str(vb), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DLLAMA_DIR='+llama, '-DSTRATA_VISION_CUDA=OFF', '-DSTRATA_PORTABLE=OFF'], stdout=sys.stderr)
-                run(['cmake', '--build', str(vb), '--target', 'strata-vision', '--parallel', str(request['jobs'])], stdout=sys.stderr)
-                vision = str(vb/'bin/strata-vision')
+            vb = release/'build-vision-v0216'
+            run(['cmake', '-S', str(release/'terminal/tools/vision'), '-B', str(vb), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DSTRATA_VISION_CUDA=OFF', '-DSTRATA_PORTABLE=OFF'], stdout=sys.stderr)
+            run(['cmake', '--build', str(vb), '--target', 'strata-vision', '--parallel', str(request['jobs'])], stdout=sys.stderr)
+            vision = str(vb/'bin/strata-vision')
             shutil.copy2(vision, target)
             python = Path(host['python'])
             if not python.exists():
                 run(['python3', '-m', 'venv', str(python.parent.parent)], stdout=sys.stderr)
-            run([str(python), '-m', 'pip', 'install', '-r', str(release/'requirements.txt')], stdout=sys.stderr)
+            run([str(python), '-m', 'pip', 'install', '-r', str(release/'terminal/requirements.txt')], stdout=sys.stderr)
         return {}
     raise ValueError('unknown host operation: '+action)
 
@@ -251,8 +242,8 @@ def main():
             return
         if args.command == 'monitor':
             # Settings for both nodes have already been validated; stage files before restarting sidecars.
-            files = {p: (ROOT/p).read_text() for p in ('tools/rpc/live_monitor.py','serve/web/rpc-live-monitor.js','serve/web/app.js')}
-            files['serve/web/rpc-live-config.js'] = monitor_js(cfg)
+            files = {p: (ROOT/p).read_text() for p in ('tools/rpc/live_monitor.py','terminal/serve/web/rpc-live-monitor.js','terminal/serve/web/app.js')}
+            files['terminal/serve/web/rpc-live-config.js'] = monitor_js(cfg)
             call(cfg,'coordinator','monitor-files',files=files)
             for role, kinds in [('worker',['worker-monitor']),('coordinator',['relay'])]:
                 call(cfg,role,'install',units={SERVICES[k]:units[k] for k in kinds})
@@ -266,8 +257,6 @@ def main():
             revision = subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()
             release = cfg['base']+'/releases/'+revision
             co = cfg['hosts']['coordinator']
-            if not co['vision_source'] and not co['vision_llama_dir']:
-                raise ValueError('Set STRATA_RPC_VISION_EXE or STRATA_RPC_VISION_LLAMA_DIR')
             if args.command != 'deploy-activate':
                 if Path(cfg['hosts']['worker']['root']).resolve() != ROOT.resolve():
                     raise ValueError('WORKER_ROOT must name this source checkout when building a matched pair')

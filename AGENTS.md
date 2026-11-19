@@ -1,7 +1,7 @@
 # Agent instructions for this Linux RPC fork
 
-This branch is the experimental two-host CUDA RPC fork of Strata v0.2.13
-(engine 0.1.59). The supported deployment here is **two Linux NVIDIA hosts**:
+This branch is the experimental two-host CUDA RPC fork of Strata v0.2.16
+(engine 0.1.62). The supported deployment here is **two Linux NVIDIA hosts**:
 a local prefix worker and a coordinator reached with SSH. The reference hardware
 is RTX 3090 + RTX 5090. Use [docs/RPC_LINUX_SETUP.md](docs/RPC_LINUX_SETUP.md) for
 setup and [docs/RPC_ENVIRONMENT.md](docs/RPC_ENVIRONMENT.md) for configuration.
@@ -59,7 +59,7 @@ setup and [docs/RPC_ENVIRONMENT.md](docs/RPC_ENVIRONMENT.md) for configuration.
   or static inspection. Label checks passed, failed and not run accurately.
 - `origin` is the public fork; `upstream` is the original project. Keep fork `main`
   as an upstream mirror. Publish named custom branches, never private backup refs or
-  `git push --all`. The fork landing branch is `rpc-v0.2.13`.
+  `git push --all`. The fork landing branch is `rpc-v0.2.16`.
 - Before syncing this fork to an upstream release, follow
   [docs/UPSTREAM_REBASE.md](docs/UPSTREAM_REBASE.md). Keep the rebase on the RPC
   integration branch; do not deploy or restart the live stack as part of a source rebase.
@@ -68,3 +68,5 @@ setup and [docs/RPC_ENVIRONMENT.md](docs/RPC_ENVIRONMENT.md) for configuration.
   for a rewritten branch.
 - Maintain README, this file and the Linux/environment guides with setup changes.
   Preserve upstream attribution and the license.
+
+Upstream guidance is preserved in [docs/UPSTREAM_AGENTS.md](docs/UPSTREAM_AGENTS.md). Engine sources/build entrypoint are under `engine/`; server/UI and upstream Python tools under `terminal/`. Custom operator helpers remain under `tools/rpc`.

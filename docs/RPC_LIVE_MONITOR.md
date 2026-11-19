@@ -18,8 +18,8 @@ This installs persistent user units and updates static web files without restart
 - Relay reads `http://${STRATA_RPC_WORKER_MONITOR_BIND}/metrics`; the route exposes hardware only.
 - The relay permits browser reads from the configured coordinator UI origins on ports 8080/8081.
 
-The deployment generates `serve/web/rpc-live-config.js` in the coordinator's runtime bundle.
-The optional `serve/web/rpc-live-monitor.js` module polls its URL and replaces only the RPC worker
+The deployment generates `terminal/serve/web/rpc-live-config.js` in the coordinator's runtime bundle.
+The optional `terminal/serve/web/rpc-live-monitor.js` module polls its URL and replaces only the RPC worker
 hardware row and history. The relay also samples coordinator interface `roce0` from Linux byte
 counters using monotonic elapsed time, exposing raw receive/transmit rates in KiB/s and 60-point network histories. The Network card
 displays these as Read/Write in MB/s (binary conversion, matching the Disk read card).

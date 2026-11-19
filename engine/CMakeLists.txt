@@ -605,14 +605,14 @@ if(STRATA_ENABLE_STAGE_RPC)
   target_compile_definitions(strata PRIVATE STRATA_HAS_STAGE_RPC=1)
   # The two architecture-specific builds must identify the same complete runtime source tree.
   file(GLOB_RECURSE _stage_sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
-    src/*.cpp src/*.cu src/*.hpp src/*.h src/*.cuh include/*.hpp include/*.h serve/*.py cmake/*.cmake
+    src/*.cpp src/*.cu src/*.hpp src/*.h src/*.cuh include/*.hpp include/*.h ../terminal/serve/*.py cmake/*.cmake
     third_party/strata-ggml/ggml/src/*.c third_party/strata-ggml/ggml/src/*.cpp
     third_party/strata-ggml/ggml/src/*.cu third_party/strata-ggml/ggml/src/*.h
     third_party/strata-ggml/ggml/src/*.hpp third_party/strata-ggml/ggml/src/*.cuh
     third_party/strata-ggml/ggml/include/*.h third_party/strata-ggml/ggml/include/*.hpp
     third_party/strata-ggml/ggml/CMakeLists.txt third_party/strata-ggml/CMakeLists.txt)
   list(APPEND _stage_sources CMakeLists.txt)
-  set(_stage_source_id "stage-v1;rpc_rdma=${STRATA_ENABLE_RPC_RDMA};version=${PROJECT_VERSION};portable=${STRATA_PORTABLE};isa=${STRATA_ISA_FLOOR};mmq_kquants=${STRATA_MMQ_KQUANTS};q6k=${STRATA_Q6K_EXPERTS};orca_mmq=${STRATA_ORCA_Q4KS_MMQ};")
+  set(_stage_source_id "stage-v1;rpc_rdma=${STRATA_ENABLE_RPC_RDMA};version=${PROJECT_VERSION};portable=${STRATA_PORTABLE};isa=${STRATA_ISA_FLOOR};own_cpu=${STRATA_OWN_CPU_QUANT};q6k=${STRATA_Q6K_EXPERTS};")
   foreach(_f IN LISTS _stage_sources)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${_f}" _stage_hash)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${_f}")

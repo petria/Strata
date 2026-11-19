@@ -45,8 +45,8 @@ int main() {
             exe = Path(tmp) / "test"
             cpp.write_text(source)
             subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                            "-I" + str(ROOT / "include"), str(cpp),
-                            str(ROOT / "src/rpc/transport.cpp"), "-lssl", "-lcrypto", "-pthread",
+                            "-I" + str(ROOT / "engine/include"), str(cpp),
+                            str(ROOT / "engine/src/rpc/transport.cpp"), "-lssl", "-lcrypto", "-pthread",
                             "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=30)
 

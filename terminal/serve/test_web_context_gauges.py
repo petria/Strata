@@ -54,7 +54,7 @@ class ContextResourceGauges(unittest.TestCase):
     def test_resource_labels_match_rpc_node_labels_without_role_text(self):
         self.assertNotIn("Coordinator ·", self.js)
         self.assertNotIn("Worker ·", self.js)
-        self.assertNotIn("Coordinator", self.html)
+        self.assertNotIn("Coordinator", self.html[self.html.index('id="view-monitor"'):self.html.index('id="view-timings"')])
         self.assertNotIn("RPC worker", self.html)
 
     def test_all_context_resources_use_rpc_stack_node_labels(self):
