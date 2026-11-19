@@ -50,7 +50,7 @@ def run_coordinator(config: str, state_dir: str, host: str, port: int) -> None:
     env.update(profile.get("env", {}))
     os.chdir(profile["cwd"])
     os.execve(sys.executable,
-              [sys.executable, str(root / "serve/server.py"), "--engine", "strata",
+              [sys.executable, str(root / "terminal/serve/server.py"), "--engine", "strata",
                "--config", str(rendered), "--host", host, "--port", str(port)], env)
 
 

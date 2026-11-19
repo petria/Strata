@@ -54,7 +54,7 @@ class RpcStageRunnerTest(unittest.TestCase):
             chdir.assert_called_once_with(str(root))
             executable, args, env = execve.call_args.args
             self.assertEqual(executable, os.sys.executable)
-            self.assertEqual(args[1], str(root / "serve/server.py"))
+            self.assertEqual(args[1], str(root / "terminal/serve/server.py"))
             self.assertEqual(args[-2:], ["--port", "8080"])
             self.assertEqual(env["STRATA_CUDA_DOORBELL_MODE"], "store")
 

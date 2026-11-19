@@ -65,7 +65,7 @@ class SystemMonitorTests(unittest.TestCase):
         exe = Path(cls.tmp.name) / "system_monitor_fixture"
         subprocess.run(
             ["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-pthread", "-g", "-O1",
-             "-I" + str(ROOT / "include"), str(FIXTURE), "-o", str(exe)],
+             "-I" + str(ROOT / "engine/include"), str(FIXTURE), "-o", str(exe)],
             check=True, capture_output=True, text=True)
         cls.exe = exe
 

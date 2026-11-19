@@ -29,7 +29,7 @@ existing `llama.cpp/gguf-py` directory. Use the Python environment with the
 repository's requirements installed:
 
 ```sh
-python tools/iq_pack.py \
+python terminal/tools/iq_pack.py \
   --gguf "$MODEL_DATA_ROOT/models/gyro-l/Qwen3.8-Flash-Next-Gyro-L-TQ3_0.gguf" \
   --out "$MODEL_DATA_ROOT/packs/gyro-l" --compat-bf16
 ```

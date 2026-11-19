@@ -95,13 +95,18 @@ SESSIONS = [
       ("grep", "strata_tokenizer", "Je cherche qui l'utilise."),
       ("read_file", "serve/frontend.py", "Le frontend l'appelle ; je le lis pour voir les usages réels."),
       ("read_file", "serve/chat_template.jinja", "Je regarde aussi le modèle de conversation."),
-      ("read_file", "chat.py", "Et le client en ligne de commande.")]),
+      ("read_file", "tools/chat.py", "Et le client en ligne de commande.")]),
 ]
 
 
 def tool_result(tool: str, arg: str) -> str:
     if tool == "read_file":
-        lines = (ROOT / arg).read_text(encoding="utf-8", errors="replace").splitlines()
+        path = ROOT / arg
+        if arg.startswith(("src/", "include/")):
+            path = ROOT.parent / "engine" / arg
+        elif not path.exists():
+            path = ROOT.parent / arg
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         text = "\n".join(lines[:2000])
         return text + (f"\n... (truncated: lines 1-2000 of {len(lines)})" if len(lines) > 2000 else "")
     if tool == "grep":

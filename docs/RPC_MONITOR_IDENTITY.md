@@ -16,7 +16,7 @@ python3 tools/rpc/write_monitor_identity.py \
   --coordinator-host $STRATA_RPC_REMOTE --output /tmp/rpc-stack-identity.js
 ```
 
-Copy the output to `serve/web/rpc-stack-identity.js` in the coordinator checkout.
+Copy the output to `terminal/serve/web/rpc-stack-identity.js` in the coordinator checkout.
 The generated file is ignored by Git and contains only CPU model names read from
 the hosts' `/proc/cpuinfo`. Regenerate it if either host changes. Refresh the page
 after replacing it. No engine rebuild or restart is needed.

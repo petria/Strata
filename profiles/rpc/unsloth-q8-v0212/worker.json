@@ -8,7 +8,7 @@
     "--ple-gguf",
     "$MODEL_DATA_ROOT/models/unsloth-Q8_0/Qwen3.8-Flash-Next-Q8_0-00003-of-00006.gguf",
     "--expert-profile",
-    "$STRATA_ROOT/data/expert-profile.bin",
+    "$STRATA_ROOT/terminal/data/expert-profile.bin",
     "--expert-cache",
     "auto",
     "--prefill",

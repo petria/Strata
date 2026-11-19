@@ -94,8 +94,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix='strata-connection-rdma-') as tmp:
             tmp = Path(tmp)
             exe = args.binary.resolve() if args.binary else tmp / 'transport-fixture'
-            sources = ['tests/rpc/transport_fixture.cpp', 'src/rpc/transport.cpp',
-                       'src/rpc/client.cpp', 'src/rpc/rdma_transport.cpp']
+            sources = ['tests/rpc/transport_fixture.cpp', 'engine/src/rpc/transport.cpp',
+                       'engine/src/rpc/client.cpp', 'engine/src/rpc/rdma_transport.cpp']
             report['source_sha256'] = {s: hashlib.sha256((ROOT / s).read_bytes()).hexdigest() for s in sources}
             if args.binary:
                 if not exe.is_file() or not os.access(exe,os.X_OK):

@@ -89,7 +89,7 @@ int main(int argc, char**) {
 }
 ''')
             subprocess.run(['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror',
-                            '-I'+str(ROOT / 'include'), str(source), '-o', str(exe)], check=True)
+                            '-I'+str(ROOT / 'engine/include'), str(source), '-o', str(exe)], check=True)
             for enabled in ('0', '1'):
                 result = subprocess.run([str(exe)], env={**os.environ, 'STRATA_RPC_WINDOW_TIMING': enabled},
                                         capture_output=True, text=True, check=True)

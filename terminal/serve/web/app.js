@@ -195,12 +195,12 @@ $("metrics").innerHTML = `
   // the same markup, so the worker's number sits where Prefill sits, and its curve where prefill's curve is.
   const right = m.key === "speed" ? "prefill" : `${m.key}-worker`;
   return `
-  <div class="st-card metric-card"><div class="st-metric">
-    <span class="st-metric__label">${icon(m.icon, "st-icon st-icon--sm")}${esc(m.label)}</span>
+  <div class="st-card metric-card${m.key === "model" ? " model-card" : ""}"><div class="st-metric">
+    <span class="st-metric__label" id="ml-${m.key}"${m.hint ? ` title="${esc(m.hint)}"` : ""}>${icon(m.icon, "st-icon st-icon--sm")}${esc(m.label)}</span>
     ${m.key === "speed" ? `<div class="speed-values">
-      <div><span class="st-metric__value" id="mv-speed">-</span><span class="st-metric__sub" id="ms-speed">Decode</span></div>
-      <div class="speed-prefill"><span class="st-metric__value" id="mv-prefill">-</span><span class="st-metric__sub" id="ms-prefill">Prefill</span></div>
-    </div>` : m.key === "network" ? `<div class="speed-values">
+      <div><span class="st-metric__value" id="mv-speed">-</span><span class="st-metric__sub" id="ms-speed">Decode</span><span class="st-metric__sub speed-range" id="sr-speed"></span></div>
+      <div class="speed-prefill"><span class="st-metric__value" id="mv-prefill">-</span><span class="st-metric__sub" id="ms-prefill">Prefill</span><span class="st-metric__sub speed-range" id="sr-prefill"></span></div>
+    </div>` : m.key === "model" ? `<span class="st-metric__value model-card__name" id="mv-model">–</span><span class="st-metric__sub" id="ms-model"></span>` : m.key === "network" ? `<div class="speed-values">
       <div><span class="st-metric__value" id="mv-network">–</span><span class="st-metric__sub" id="ms-network">read</span></div>
       <div class="speed-prefill"><span class="st-metric__value" id="mv-network-up">–</span><span class="st-metric__sub" id="ms-network-up">write</span></div>
     </div>` : m.split ? `<div class="speed-values">
@@ -208,8 +208,8 @@ $("metrics").innerHTML = `
       <div class="speed-prefill" id="mw-${m.key}" hidden><span class="st-metric__value" id="mv-${m.key}-worker">–</span>
         <span class="st-metric__sub" id="ms-${m.key}-worker"></span></div>
     </div>` : `<span class="st-metric__value" id="mv-${m.key}">–</span>
-    <span class="st-metric__sub" id="ms-${m.key}"></span>`}
-    <svg class="st-metric__spark" id="sp-${m.key}" viewBox="0 0 100 32" preserveAspectRatio="none"${m.tone ? ` data-tone="${m.tone}"` : ""}>
+    <span class="st-metric__sub" id="ms-${m.key}"></span>${m.key === "temp" || m.key === "power" ? `<span class="st-metric__sub speed-range" id="sr-${m.key}"></span>` : ""}`}
+    ${m.key === "model" ? `<div class="model-card__facts" id="model-facts"></div>` : `<svg class="st-metric__spark" id="sp-${m.key}" viewBox="0 0 100 32" preserveAspectRatio="none"${m.tone ? ` data-tone="${m.tone}"` : ""}>
       <path class="area" fill="currentColor" opacity=".12"/><path class="line" fill="none" stroke="currentColor"
       stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
       ${m.key === "speed" || m.split ? `<g id="sp-${right}" class="speed-prefill">
@@ -218,7 +218,7 @@ $("metrics").innerHTML = `
         stroke-linecap="round" vector-effect="non-scaling-stroke"/></g>` : ""}${m.key === "network" ? `<g id="sp-network-up" class="speed-prefill">
         <path class="area" fill="currentColor" opacity=".12"/>
         <path class="line" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"
-        stroke-linecap="round" vector-effect="non-scaling-stroke"/></g>` : ""}</svg>
+        stroke-linecap="round" vector-effect="non-scaling-stroke"/></g>` : ""}</svg>`}
   </div></div>`;
 }).join("");
 

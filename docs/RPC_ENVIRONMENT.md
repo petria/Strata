@@ -71,8 +71,8 @@ export STRATA_RPC_INTERFACE=eth1
 | `VISION_EXE` | Existing compatible vision-reader executable on the coordinator, copied into the new release before switching it |
 | `VISION_LLAMA_DIR` | Alternative to `VISION_EXE`: explicit llama.cpp source directory for building the CPU vision reader |
 
-Deployment requires one of `VISION_EXE` or `VISION_LLAMA_DIR`. It does not assume
-that the engine's CMake build fetched a llama.cpp checkout. TLS private keys stay
+Version 0.2.16 builds its own CPU vision reader from `terminal/tools/vision`.
+`VISION_EXE` and `VISION_LLAMA_DIR` are legacy settings and are not used by this deployment. TLS private keys stay
 on their owning host. Standard OS paths and model-relative filenames are portable
 constants, not personal deployment paths.
 
