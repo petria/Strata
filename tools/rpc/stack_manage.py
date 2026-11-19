@@ -92,7 +92,7 @@ def host_action(request):
                 '-DSTRATA_ENABLE_CUDA=ON', '-DSTRATA_ENABLE_STAGE_RPC=ON', '-DSTRATA_ENABLE_RPC_RDMA=ON',
                 '-DSTRATA_NATIVE_EXPERTS=ON', '-DSTRATA_OWN_CPU_QUANT=ON',
                 '-DSTRATA_Q6K_EXPERTS=ON', '-DSTRATA_PORTABLE=OFF', '-DSTRATA_BUILD_TESTS=OFF',
-                '-DSTRATA_PLE_FIXTURE_DIR='+str(release/'bench/micro')]
+                '-DSTRATA_PLE_FIXTURE_DIR='+str(release/'engine/bench/micro')]
         run(args, stdout=sys.stderr)
         run(['cmake', '--build', str(build), '--target', 'strata', '--parallel', str(request['jobs'])], stdout=sys.stderr)
         if request['role'] == 'coordinator':

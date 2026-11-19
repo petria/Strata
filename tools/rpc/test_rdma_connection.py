@@ -103,7 +103,7 @@ def main():
                 report['reused_binary']={'path':str(exe),'sha256':hashlib.sha256(exe.read_bytes()).hexdigest()}
             else:
                 command(['g++', '-std=c++20', '-O2', '-pthread', '-Wall', '-Wextra', '-Werror',
-                         '-DSTRATA_HAS_RPC_RDMA=1', '-I' + str(ROOT / 'include'),
+                         '-DSTRATA_HAS_RPC_RDMA=1', '-I' + str(ROOT / 'engine/include'),
                          *[str(ROOT / s) for s in sources], '-lssl', '-lcrypto', '-libverbs', '-lrdmacm',
                          '-o', str(exe)], timeout=120)
             command([*ssh, 'hostname; ip -4 addr show ' + shlex.quote(args.interface)])

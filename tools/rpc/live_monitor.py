@@ -10,7 +10,7 @@ import threading
 import time
 import urllib.request
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "terminal"))
 
 SERIES = {"cpu_pct": "worker_cpu", "disk_read_mb": "worker_disk_read_mb", "ram_used": "worker_ram_used"}
 
