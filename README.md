@@ -110,4 +110,4 @@ and releases, see the [upstream README](http://github.com/Niko1221/Strata#readme
 
 ## v0.2.16 layout
 
-This branch targets upstream v0.2.16 (engine 0.1.62). Build native code with `cmake -S engine`; the Python server, web UI and upstream Python tools live under `terminal/`. Custom deployment helpers remain in `tools/rpc`. The matched deployment builds Strata's own vision reader. The Q3 profile is `unsloth-ud-q3xl-v0216`. Upstream documentation is preserved in [README.upstream.md](README.upstream.md).
+This branch targets upstream v0.2.16 (engine 0.1.62). Build native code with `cmake -S engine`; the Python server, web UI and upstream Python tools live under `terminal/`. Custom deployment helpers remain in `tools/rpc`. The matched deployment builds Strata's own vision reader. Available Unsloth profiles include `unsloth-ud-q3xl-v0216` and `unsloth-ud-iq4-xs-v31-v0216`. Upstream documentation is preserved in [README.upstream.md](README.upstream.md).

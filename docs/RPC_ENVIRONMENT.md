@@ -11,7 +11,9 @@ coordinator is reached through the explicit SSH alias. The profile names select
 model settings, not machine paths. When building a matched pair, `WORKER_ROOT`
 must name the checkout running the helper so the archive and worker sources match. `STRATA_RPC_PROFILE_NAME` defaults to
 `swift-iq3s-v0212`; `unsloth-q8-v0212` selects the Q8 profile.
-`unsloth-ud-q3xl-v0216` selects the v0.2.16 Unsloth UD-Q3_K_XL profile.
+`unsloth-ud-q3xl-v0216` selects the v0.2.16 Unsloth UD-Q3_K_XL profile, and
+`unsloth-ud-iq4-xs-v31-v0216` selects the v3.1 UD-IQ4_XS profile. The latter
+expects the four-shard v3.1 files and prepared pack listed in its model manifest.
 
 ## Required settings
 

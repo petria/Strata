@@ -70,7 +70,7 @@
     "repetition_penalty": 1.0
   },
   "vision": {
-    "exe": "$STRATA_ROOT/engine/strata-vision",
+    "exe": "$STRATA_ROOT/terminal/engine/strata-vision",
     "mmproj": "$MODEL_DATA_ROOT/models/mmproj-Qwen3.8-Flash-Next-BF16.gguf",
     "model": "$MODEL_DATA_ROOT/models/unsloth-UD-Q3_K_XL/Qwen3.8-Flash-Next-UD-Q3_K_XL-00001-of-00003.gguf",
     "gpu": false,
