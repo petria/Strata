@@ -58,7 +58,7 @@ lingering on each host: `sudo loginctl enable-linger "$USER"`.
 On the worker, clone the RPC branch into a location you own:
 
 ```sh
-git clone --branch rpc-v0.2.16 http://github.com/petria/Strata.git
+git clone --branch rpc-v0.2.21 https://github.com/petria/Strata.git
 cd Strata
 ```
 
