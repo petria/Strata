@@ -34,7 +34,8 @@ prefetched prompt samples discarded by cancellation are never applied.
 This remains layer-stage RPC, not the upstream local all-cards split engine.
 Use `split_engine: off` in the server config and choose the drafter explicitly
 while comparing releases. RPC lookup windows remain bounded by the eight-row
-stage handoff, including when v0.2.10 would enable longer local lookup windows.
+stage handoff. RPC uses layer-output taps. The standalone
+`--draft-tap block-input` mode is unavailable in RPC.
 
 The HTTP launcher's model-family detection uses its canonical `model_name`.
 For a custom Flash-Next profile, keep a supported `qwen3.8-flash-next-iq3_s...`

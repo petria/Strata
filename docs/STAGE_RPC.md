@@ -1,7 +1,7 @@
 # Experimental CUDA stage RPC for Strata
 
 This is an optional two-host CUDA layer-stage transport, rebased onto Strata
-v0.2.10 (engine 0.1.56). It is not upstream RPC support and is not compatible
+v0.2.35 (engine 0.1.85). It is not upstream RPC support and is not compatible
 with llama.cpp's RPC protocol. Normal single-host inference remains the default.
 The optional Monitor integration projects worker telemetry into the GPU cards;
 the public inference API is unchanged.
@@ -27,8 +27,8 @@ save/restore remains unsupported with RPC v1.
 DFlash2 is additionally supported through the optional tap extension described
 in [RPC_DFLASH2.md](RPC_DFLASH2.md). The drafter stays on the coordinator;
 the worker returns samples from the tapped prefix layers. MTP does not use the
-tap extension. RPC lookup windows are limited to eight rows; v0.2.10's automatic
-12-row standalone lookup default does not apply to RPC.
+tap extension. RPC lookup windows are limited to eight rows. The transport
+exchanges layer-output taps for DFlash2.
 
 TLS 1.3 with a private CA and role certificates is required. The worker binds
 to its configured private-link address and admits the configured coordinator.
@@ -43,7 +43,7 @@ use CUDA architecture `86` for the RTX 3090 and `120` for the RTX 5090.
 OpenSSL 3 development files are required.
 
 ```bash
-cmake -S . -B build-rpc -DCMAKE_BUILD_TYPE=Release \
+cmake -S engine -B build-rpc -DCMAKE_BUILD_TYPE=Release \
   -DSTRATA_ENABLE_CUDA=ON -DSTRATA_ENABLE_STAGE_RPC=ON \
   -DCMAKE_CUDA_COMPILER=/usr/local/cuda-13.3/bin/nvcc \
   -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_BUILD_TESTS=OFF

@@ -55,10 +55,12 @@ lingering on each host: `sudo loginctl enable-linger "$USER"`.
 
 ## 2. Clone and prepare the selected model
 
-On the worker, clone the RPC branch into a location you own:
+On the worker, use a checkout or worktree at the same RPC commit as the
+coordinator. Once the branch is available on the fork remote, clone it into a
+location you own:
 
 ```sh
-git clone --branch rpc-v0.2.21 https://github.com/petria/Strata.git
+git clone --branch rpc-v0.2.35 https://github.com/petria/Strata.git
 cd Strata
 ```
 

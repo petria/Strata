@@ -1719,7 +1719,7 @@ void usage() {
                  "  --deterministic      (or STRATA_DETERMINISTIC=1; off by default) the same prompt and settings give the\n"
                  "                       same answer on every run: every missed expert is computed on the GPU (--pcie-frac 1\n"
                  "                       when you give none) and the prompt does not use CPU experts\n"
-                 "                       (STRATA_PREFILL_CPU_SHARE=0). Decode about 3% slower with the model mostly cached\n"
+                 "                       (STRATA_PREFILL_CPU_SHARE=0). Decode about 3%% slower with the model mostly cached\n"
                  "  --gpu-stages         R0.9: capture the layer as three graphs (mixer / ffn+router / post)\n"
                  "                       and time them from OUTSIDE the capture.  The per-stage table on the\n"
                  "                       real graph that --stage-timing cannot give.  Prints and exits.\n"
@@ -5302,6 +5302,10 @@ int main(int argc, char** argv) {
     const bool rpc_df2 = !o.rpc_dflash2_id.empty();
     std::vector<int> rpc_tap_layers;
     if (rpc_df2) {
+        if (o.draft_tap_block) {
+            std::fprintf(stderr, "strata: RPC DFlash2 supports layer-output taps only\n");
+            return 2;
+        }
         if (!rpc_enabled || o.rpc_dflash2_id.size() != 64 ||
             o.rpc_dflash2_id.find_first_not_of("0123456789abcdef") != std::string::npos ||
             o.rpc_dflash2_taps.empty() || o.rpc_dflash2_taps.back() == ',' ||
@@ -16639,7 +16643,6 @@ int main(int argc, char** argv) {
                 peer.bind_verifier_buffers(1, ver_b.h_seq(), ver_b.h_flag(), ver_b.h_x(), ver_b.h_ids(), ver_b.h_ymiss());
             }
         }
-#if defined(STRATA_HAVE_DFLASH2)
 #if defined(STRATA_HAVE_DFLASH2)
         // DFlash2 prompt taps on a layer split.  Every stage's prompt path taps the requested layers it runs into its own staging and hands them to its
         // on_taps callback (on that stage's thread).  The callback lands the rows in a landing [2048][taps][n_embd] on the drafter's card at their
