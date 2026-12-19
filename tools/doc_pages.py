@@ -18,6 +18,9 @@ ARCHIVE_PREFIXES = (
     "docs/bench-results/",
     "phaseA-tests/",
     "docs/release-notes-",
+    # Snapshot retained for comparing upstream contributor instructions; its
+    # relative links intentionally target files that are not copied locally.
+    "docs/UPSTREAM_AGENTS.md",
 )
 
 

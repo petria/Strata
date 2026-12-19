@@ -10,7 +10,7 @@ debugging and are kept in `terminal/data/settings-register.json`.
 A number or a word is set like any environment variable, for example `STRATA_KVA=1`. In the Terminal, `strata launch --set NAME=value`
 puts it in the model's run configuration.
 
-## Switches you can turn on (726)
+## Switches you can turn on (727)
 
 Off unless you set them. The last column says where each one is described.
 
@@ -652,6 +652,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_ROUTE_RESIDENT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `STRATA_ROUTE_RESIDENT_MTP` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `STRATA_ROUTE_TAIL_RENORM` | text | NVIDIA and AMD | - |
+| `STRATA_RPC_MONITOR_REMOTE_GPU` | on / off | NVIDIA and AMD | - |
 | `STRATA_RTX30_Q4` | text | NVIDIA and AMD | - |
 | `STRATA_RTX30_Q4_DEVHITS` | text | NVIDIA | - |
 | `STRATA_RTX30_Q4_GDN_BV8` | text | NVIDIA and AMD | - |
@@ -743,7 +744,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_WATCHDOG_S` | text | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `STRATA_WDDM_BUDGET` | number | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md) |
 
-## Switches that go back to earlier behaviour (281)
+## Switches that go back to earlier behaviour (282)
 
 These behaviours are on by default. Setting the switch returns the earlier behaviour; the notes in the register say which
 version made it the default.
@@ -875,6 +876,7 @@ version made it the default.
 | `STRATA_KQP_B70` | on / off | Intel Arc | v0.2.34 | - |
 | `STRATA_KQP_CUDA` | text | NVIDIA and AMD | v0.2.34 | - |
 | `STRATA_KQP_PARALLEL` | text | NVIDIA and AMD | v0.2.34 | - |
+| `STRATA_KV_AUTO_RESIDENT` | on / off | AMD | - | - |
 | `STRATA_KV_HOST_DMA` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | `STRATA_L32_BIGSLOTS` | on / off | NVIDIA and AMD | v0.2.25 | - |
 | `STRATA_L32_BUFFERED` | on / off | NVIDIA and AMD | v0.2.25 | - |

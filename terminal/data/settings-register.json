@@ -5688,6 +5688,42 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_CUDA_DOORBELL_MODE",
+   "backends": [
+    "cuda"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/core/verify.cpp",
+     "line": 436,
+     "backend": "cuda",
+     "fn": "getenv"
+    },
+    {
+     "file": "engine/src/core/verify.cpp",
+     "line": 1220,
+     "backend": "cuda",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/CUDA_DOORBELL_EXPERIMENT.md:3"
+   ],
+   "status": "research",
+   "owner": "",
+   "note": "Experimental CUDA doorbell publisher for measuring verifier signaling behavior.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_CUDA_PEER_P2P",
    "backends": [
     "cuda-hip"
@@ -63984,6 +64020,34 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PROCFS_ROOT",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/include/strata/rpc/worker_system_monitor.hpp",
+     "line": 62,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "status": "research",
+   "owner": "",
+   "note": "Override the procfs root used by RPC worker system telemetry.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PROFILE_PRIOR_ENTRIES",
    "backends": [
     "sycl"
@@ -78814,6 +78878,34 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_RESIDENT_SSD_FALLBACK",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 5371,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "string",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "status": "research",
+   "owner": "",
+   "note": "Diagnostic override that affects whether resident-expert SSD fallback is permitted.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_RING_BYTES",
    "backends": [
     "cuda-hip",
@@ -79820,6 +79912,143 @@
    "status": "research",
    "owner": "core",
    "note": "prologue prefetch of a row's first lines (default 1) for STRATA_ROW_PF (RESULTS-BW-G.md)",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_RPC_MONITOR_REMOTE_GPU",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/include/strata/rpc/worker_gpu_monitor.hpp",
+     "line": 19,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "status": "opt-in",
+   "owner": "",
+   "note": "Enable collection of GPU telemetry from the remote RPC worker.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_RPC_PROFILE",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/rpc/rdma_transport.cpp",
+     "line": 532,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    },
+    {
+     "file": "engine/include/strata/rpc/speed.hpp",
+     "line": 48,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    },
+    {
+     "file": "engine/include/strata/rpc/speed.hpp",
+     "line": 48,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "string",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/RPC_CONVERSATION_CACHE.md:7",
+    "docs/RPC_WINDOW_TIMING.md:5"
+   ],
+   "status": "research",
+   "owner": "",
+   "note": "Enable detailed RPC cost profiling; adds diagnostic timing and counters.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_RPC_SPEED_OPTS",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/include/strata/rpc/speed.hpp",
+     "line": 47,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    },
+    {
+     "file": "engine/include/strata/rpc/speed.hpp",
+     "line": 47,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "string",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "status": "research",
+   "owner": "",
+   "note": "Select experimental RPC speed optimizations for controlled benchmarking.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_RPC_WINDOW_TIMING",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/include/strata/rpc/window_timing.hpp",
+     "line": 14,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/RPC_WINDOW_TIMING.md:3",
+    "docs/RPC_WINDOW_TIMING.md:52",
+    "docs/RPC_WINDOW_TIMING.md:54"
+   ],
+   "status": "research",
+   "owner": "",
+   "note": "Log bounded host-side timings for RPC verify and commit windows.",
    "retire_after": "",
    "retired_in": ""
   },

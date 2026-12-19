@@ -16644,6 +16644,7 @@ int main(int argc, char** argv) {
             }
         }
 #if defined(STRATA_HAVE_DFLASH2)
+#if defined(STRATA_HAVE_DFLASH2)
         // DFlash2 prompt taps on a layer split.  Every stage's prompt path taps the requested layers it runs into its own staging and hands them to its
         // on_taps callback (on that stage's thread).  The callback lands the rows in a landing [2048][taps][n_embd] on the drafter's card at their
         // position, and the drafter's context is updated for every position all stages have delivered (in position order, the solo path's per-chunk calls).
