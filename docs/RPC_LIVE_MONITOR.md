@@ -5,7 +5,7 @@ Strata's existing `serve.telemetry.Telemetry` sampler. The coordinator relay col
 once per second over the dedicated 10.* link. Neither service opens the inference RPC connection.
 The relay keeps 60 samples, including null gaps for failed or stale samples.
 
-Enable or update the services from the 5900x host as petria:
+Enable or update the services from the worker host, using the account that owns the RPC deployment:
 
 ```sh
 tools/rpc/deploy_live_monitor.sh "$STRATA_RPC_REMOTE"
